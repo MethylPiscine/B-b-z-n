@@ -1,0 +1,340 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f1e7">
+  <title>波波攒 · 联机房间</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .online-app { padding-bottom: 48px; }
+    .online-screen { min-height: calc(100vh - 110px); display: grid; place-items: start center; padding: 28px 0 60px; }
+    .online-card {
+      width: min(820px, 100%);
+      padding: 28px 30px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: linear-gradient(165deg, #fffdf8, #f6efe3);
+      box-shadow: var(--shadow);
+    }
+    .online-card h1, .online-card h2 { font-family: var(--serif); margin: 0; }
+    .online-card h1 { font-size: 34px; letter-spacing: 0.04em; }
+    .online-card h2 { font-size: 26px; }
+    .online-lead { color: var(--ink-soft); font-size: 13px; line-height: 1.8; margin: 10px 0 22px; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+    .field input {
+      padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px;
+      background: #fffdf8; color: var(--ink); font-size: 15px; outline: none;
+    }
+    .field input:focus { border-color: var(--red); box-shadow: 0 0 0 3px rgba(212,81,74,.12); }
+    .connect-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 8px; }
+    .join-row { display: flex; gap: 8px; align-items: center; }
+    .join-row input { width: 130px; text-transform: uppercase; letter-spacing: 0.15em; }
+    .online-msg { min-height: 20px; color: var(--red-dark); font-size: 12px; line-height: 1.6; }
+    .online-msg.ok { color: #1f6b62; }
+    .connect-help { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+    .admin-panel { margin-top: 18px; }
+    .admin-rows { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; }
+    .admin-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,253,248,.6); }
+    .admin-row .admin-name { min-width: 110px; font-weight: 700; font-size: 13px; }
+    .admin-row input[type=number] { width: 72px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fffdf8; font-size: 12px; }
+    .admin-row select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fffdf8; font-size: 12px; }
+    .admin-actions { padding: 0 18px 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .lobby-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .room-code { color: var(--red-dark); letter-spacing: 0.2em; }
+    .slot-list { display: flex; flex-direction: column; gap: 10px; margin: 20px 0; }
+    .slot-row {
+      display: flex; align-items: center; gap: 12px; padding: 13px 14px;
+      border: 1px solid var(--line); border-radius: 14px; background: rgba(255,253,248,.75);
+    }
+    .slot-seat { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(32,38,46,.07); font-family: var(--serif); font-weight: 700; }
+    .slot-main { flex: 1; min-width: 0; }
+    .slot-name { font-weight: 700; font-size: 15px; }
+    .slot-meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .slot-tag { padding: 4px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; background: rgba(32,38,46,.06); color: var(--ink-soft); }
+    .slot-tag.ai { background: var(--purple-soft); color: #553b7a; }
+    .slot-tag.owner { background: var(--gold-soft); color: #7a5714; }
+    .slot-tag.empty { background: var(--red-soft); color: var(--red-dark); }
+    .slot-tag.ready { background: var(--teal-soft); color: #1f6b62; }
+    .slot-remove { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 10px; font-size: 11px; cursor: pointer; color: var(--muted); }
+    .slot-remove:hover { border-color: var(--red); color: var(--red-dark); }
+    .slot-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .personality-pick { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; }
+    .personality-pick select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fffdf8; color: var(--ink); font-size: 12px; }
+    .lobby-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .online-roundbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 14px; }
+    .online-roundbar .room-code { font-size: 13px; }
+    .online-wait { padding: 16px; border: 1px dashed var(--line-strong); border-radius: 14px; color: var(--muted); font-size: 12px; text-align: center; }
+    .reveal-actions.reveal-3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .reveal-actions.reveal-4 { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    @media (max-width: 680px) {
+      .online-card { padding: 20px 16px; }
+      .connect-actions { flex-direction: column; align-items: stretch; }
+      .join-row { display: grid; grid-template-columns: 1fr auto; }
+      .join-row input { width: 100%; }
+      .lobby-foot { flex-direction: column; align-items: stretch; }
+      .lobby-foot .primary-btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app online-app">
+    <header class="topbar">
+      <a class="brand" href="index.html" style="text-decoration:none;color:inherit">
+        <span class="brand-mark">波</span>
+        <span class="brand-text">波波攒</span>
+        <span class="brand-ver">ONLINE</span>
+      </a>
+      <div class="top-actions">
+        <span id="connStatus" class="status-chip">未连接</span>
+        <a class="ghost-btn" href="index.html" style="text-decoration:none">返回单机</a>
+      </div>
+    </header>
+
+    <!-- 连接 / 创建 / 加入 -->
+    <section id="connectScreen" class="online-screen">
+      <div class="online-card">
+        <div class="overlay-kicker">ONLINE ROOM</div>
+        <h1>联机房间</h1>
+
+        <div class="connect-tabs" role="tablist">
+          <button id="tabCreate" class="connect-tab is-active" type="button" role="tab">创建房间</button>
+          <button id="tabJoin" class="connect-tab" type="button" role="tab">加入房间</button>
+        </div>
+
+        <div id="createPanel" class="connect-panel">
+          <div class="field">
+            <label for="nameInput">你的昵称</label>
+            <input id="nameInput" maxlength="8" placeholder="例如：小明">
+          </div>
+          <div class="field">
+            <label for="createCodeInput">房间号（不填则随机）</label>
+            <input id="createCodeInput" maxlength="8" placeholder="2–8 位字母或数字" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="passwordInput">房间密码（可选）</label>
+            <input id="passwordInput" maxlength="16" placeholder="其他人加入时需要填写">
+          </div>
+          <button id="createBtn" class="primary-btn connect-submit" type="button">创建房间</button>
+        </div>
+
+        <div id="joinPanel" class="connect-panel" hidden>
+          <div class="field">
+            <label for="joinNameInput">你的昵称</label>
+            <input id="joinNameInput" maxlength="8" placeholder="例如：小明">
+          </div>
+          <div class="field">
+            <label for="codeInput">房间号</label>
+            <input id="codeInput" maxlength="8" placeholder="输入房主给的房间号" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="joinPasswordInput">密码（没有可不填）</label>
+            <input id="joinPasswordInput" maxlength="16" placeholder="房间没有密码就留空">
+          </div>
+          <button id="joinBtn" class="primary-btn connect-submit" type="button">加入房间</button>
+        </div>
+
+        <p id="connectMsg" class="online-msg"></p>
+        <div class="connect-help">
+          <button id="openReplayBtn" class="ghost-btn" type="button">上传复盘</button>
+          <button id="retryBtn" class="ghost-btn" type="button" hidden>重试连接</button>
+          <a id="serverLink" class="ghost-btn" href="http://localhost:5173/online.html" hidden>用服务器地址打开</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 大厅 -->
+    <section id="lobbyScreen" class="online-screen" hidden>
+      <div class="online-card">
+        <div class="lobby-head">
+          <div>
+            <div class="overlay-kicker">LOBBY</div>
+            <h2>房间 <span id="roomCode" class="room-code">----</span></h2>
+          </div>
+          <button id="leaveBtn" class="ghost-btn" type="button">离开</button>
+          <button id="closeRoomBtn" class="ghost-btn danger-btn" type="button" hidden>关闭房间</button>
+        </div>
+
+        <div id="slotList" class="slot-list"></div>
+
+        <div id="slotActions" class="slot-actions">
+          <label class="personality-pick">AI 性格（占位）
+            <select id="aiPersonality">
+              <option value="default">默认</option>
+            </select>
+          </label>
+          <button id="addAiBtn" class="ghost-btn" type="button">＋ 机器</button>
+          <button id="addPlayerBtn" class="ghost-btn" type="button">＋ 玩家</button>
+        </div>
+
+        <div class="lobby-foot">
+          <p id="lobbyHint" class="online-msg"></p>
+          <button id="startBtn" class="primary-btn" type="button">开始游戏</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 对局 -->
+    <section id="gameScreen" class="online-screen" hidden>
+      <div style="width:100%">
+        <div class="online-roundbar">
+          <div class="round-label">
+            <span class="round-kicker">ROOM</span>
+            <span id="gameRoomCode" class="room-code">----</span>
+            <span class="round-kicker" style="margin-left:14px">ROUND</span>
+            <span class="round-num" id="onlineRound">1</span>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center">
+            <button id="onlineSaveTopBtn" class="ghost-btn" type="button" hidden>保存</button>
+            <button id="onlineEndTopBtn" class="ghost-btn" type="button" hidden>结束</button>
+            <button id="onlineNextRoundBtn" class="ghost-btn" type="button" hidden>下一回合</button>
+            <button id="onlineSpectatorExitBtn" class="ghost-btn danger-btn" type="button" hidden>退出观战</button>
+            <button id="adminToggleBtn" class="ghost-btn" type="button" hidden>管理员模式</button>
+            <span id="onlinePhase" class="phase-pill">选择操作</span>
+          </div>
+        </div>
+
+        <section id="adminPanel" class="panel admin-panel" hidden>
+          <div class="panel-head">
+            <h2>管理员模式 <span id="adminSuperTag" class="admin-super-tag" hidden>SUPER</span></h2>
+            <span class="panel-tag">仅房主</span>
+          </div>
+          <div id="adminToggleGrid" class="admin-toggle-grid">
+            <button class="admin-toggle" type="button" data-mod="hp" data-value="false">可修改攒&amp;HP：Off</button>
+            <button class="admin-toggle is-on" type="button" data-mod="hp" data-value="true">可修改攒&amp;HP：On</button>
+            <button class="admin-toggle" type="button" data-mod="skill" data-value="false">可修改技能：Off</button>
+            <button class="admin-toggle is-on" type="button" data-mod="skill" data-value="true">可修改技能：On</button>
+          </div>
+          <p class="admin-hint">
+            头像圈：<b style="color:#3f74e8">蓝=管理</b>，<b style="color:#c06a6a">淡红=玩家</b>，<b style="color:#2f7a4a">绿=机器</b>。<br>
+            Shift+左键头像切换「管理 / 机器」；右键头像修改攒 / HP / 技能；
+            依次按 <b>S U P E R</b> 进入超级管理员（本局结束后自动退出）。
+          </p>
+          <div class="admin-actions">
+            <button id="adminForceBtn" class="ghost-btn" type="button">强制结算本回合</button>
+          </div>
+        </section>
+
+        <div id="onlineArena" class="arena"></div>
+
+        <div class="table">
+          <section class="panel log-panel">
+            <div class="panel-head"><h2>结算记录</h2><span class="panel-tag" id="onlineLogTag">等待出招</span></div>
+            <div id="onlineLog" class="log-list"></div>
+          </section>
+
+          <section class="panel choice-panel">
+            <div class="panel-head">
+              <div>
+                <h2 id="onlineChoiceTitle">等待出招</h2>
+                <p id="onlineChoiceHint" class="choice-hint">服务器正在等待其他玩家。</p>
+              </div>
+              <span class="panel-tag" id="onlineChoiceTag">联机</span>
+            </div>
+            <div id="onlineActionGrid" class="action-grid"></div>
+            <div id="onlineTargetArea" class="target-area" hidden></div>
+            <div class="confirm-bar">
+              <span id="onlineSelected" class="selected-line">尚未选择操作</span>
+              <button id="onlineConfirm" class="primary-btn" type="button" disabled>确认出招</button>
+            </div>
+          </section>
+        </div>
+
+
+      </div>
+    </section>
+  </div>
+
+  <!-- 回合揭晓 -->
+  <div id="onlineReveal" class="overlay" hidden>
+    <div class="overlay-card reveal-card">
+      <div class="overlay-head">
+        <div>
+          <div class="overlay-kicker">本回合揭晓</div>
+          <h2 class="overlay-title" id="onlineRevealTitle">第 1 回合</h2>
+        </div>
+        <span class="phase-pill" id="onlineRevealPhase">结算完成</span>
+      </div>
+      <div class="reveal-actions" id="onlineRevealActions"></div>
+      <div class="reveal-log" id="onlineRevealLog"></div>
+      <div class="overlay-foot">
+        <span class="overlay-note">后倒下的人更接近胜利。</span>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button id="onlineRevealExitBtn" class="ghost-btn" type="button" hidden>退出观战</button>
+          <button id="onlineRevealBtn" class="primary-btn" type="button">继续</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 结束 -->
+  <div id="onlineEnd" class="overlay" hidden>
+    <div class="overlay-card end-card">
+      <div class="overlay-kicker">对局结束</div>
+      <h2 class="overlay-title" id="onlineEndTitle">胜负已分</h2>
+      <p class="overlay-text" id="onlineEndSub"></p>
+      <div class="ranking" id="onlineEndRanking"></div>
+      <p id="onlineSaveMsg" class="online-msg ok"></p>
+      <div class="overlay-foot">
+        <a class="ghost-btn ghost-btn-dark" href="index.html" style="text-decoration:none">返回单机</a>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button id="onlineLeaveBtn" class="ghost-btn" type="button">离开房间</button>
+          <button id="onlineReplayBtn" class="ghost-btn" type="button" hidden>复盘</button>
+          <button id="onlineSaveBtn" class="ghost-btn" type="button" hidden>保存对局</button>
+          <button id="onlineRestartBtn" class="primary-btn" type="button">房主重开</button>
+          <button id="onlineCloseBtn" class="ghost-btn danger-btn" type="button" hidden>关闭房间</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 复盘 -->
+  <div id="replayOverlay" class="overlay" hidden>
+    <div class="overlay-card replay-card">
+      <div class="overlay-head">
+        <div>
+          <div class="overlay-kicker">REPLAY</div>
+          <h2 class="overlay-title" id="replayTitle">对局复盘</h2>
+        </div>
+        <button id="replayCloseBtn" class="ghost-btn" type="button">关闭</button>
+      </div>
+      <div id="replayBoard" class="replay-board"></div>
+      <div id="replayMeta" class="replay-meta"></div>
+      <div id="replayLog" class="replay-log"></div>
+      <div class="replay-controls">
+        <button id="replayPrevBtn" class="replay-btn" type="button" title="上一回合">⏮</button>
+        <button id="replayPlayBtn" class="primary-btn replay-play" type="button" title="播放/暂停">▶</button>
+        <button id="replayNextBtn" class="replay-btn" type="button" title="下一回合">⏭</button>
+        <input id="replaySlider" class="replay-slider" type="range" min="0" max="0" value="0">
+        <span id="replayProgress" class="replay-progress">0 / 0</span>
+        <select id="replaySpeed" class="replay-speed" title="播放速度">
+          <option value="2200">慢</option>
+          <option value="1400" selected>正常</option>
+          <option value="800">快</option>
+        </select>
+      </div>
+      <div class="replay-upload">
+        <label class="ghost-btn replay-upload-btn">上传 JSON
+          <input id="replayFile" type="file" accept=".json,application/json" hidden>
+        </label>
+        <span id="replayMsg" class="online-msg"></span>
+      </div>
+    </div>
+  </div>
+  <!-- 管理员的确认 / 选择弹窗 -->
+  <div id="adminDialog" class="overlay" hidden>
+    <div class="overlay-card admin-dialog-card">
+      <h2 class="overlay-title" id="adminDialogTitle">提示</h2>
+      <p class="overlay-text" id="adminDialogText"></p>
+      <div class="overlay-foot admin-dialog-actions" id="adminDialogActions"></div>
+    </div>
+  </div>
+
+  <script src="js/engine.js"></script>
+  <script src="js/board-circle.js"></script>
+  <script src="js/hotkeys.js"></script>
+  <script src="js/replay.js"></script>
+  <script src="js/online.js"></script>
+</body>
+</html>

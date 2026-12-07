@@ -1,0 +1,9 @@
+node_modules/
+logs/
+.server.pid
+*.log
+saves/
+__pycache__/
+*.pyc
+training/cfr_strategy_full---copies/
+*.rar

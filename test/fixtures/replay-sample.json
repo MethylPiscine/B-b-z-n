@@ -1,0 +1,35 @@
+{
+  "room": "E2E",
+  "initialPlayers": [
+    { "id": "p1", "name": "Alpha", "hp": 6, "maxHp": 6, "zan": 0, "infinity": false, "flaw": 0, "pendingFlaw": 0, "alive": true, "defense": null },
+    { "id": "p2", "name": "Bravo", "hp": 6, "maxHp": 6, "zan": 0, "infinity": false, "flaw": 0, "pendingFlaw": 0, "alive": true, "defense": null }
+  ],
+  "snapshots": [
+    {
+      "round": 1,
+      "players": [
+        { "id": "p1", "name": "Alpha", "hp": 6, "maxHp": 6, "zan": 1, "infinity": false, "flaw": 0, "pendingFlaw": 0, "alive": true, "defense": null },
+        { "id": "p2", "name": "Bravo", "hp": 6, "maxHp": 6, "zan": 0, "infinity": false, "flaw": 0, "pendingFlaw": 0, "alive": true, "defense": null }
+      ]
+    },
+    {
+      "round": 2,
+      "players": [
+        { "id": "p1", "name": "Alpha", "hp": 5, "maxHp": 6, "zan": 1, "infinity": false, "flaw": 0, "pendingFlaw": 0, "alive": true, "defense": null },
+        { "id": "p2", "name": "Bravo", "hp": 6, "maxHp": 6, "zan": 0, "infinity": false, "flaw": 0, "pendingFlaw": 0, "alive": true, "defense": null }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "round": 1,
+      "actions": [{ "playerId": "p1", "type": "zan", "name": "攒" }],
+      "log": [{ "text": "Alpha 使用「攒」。", "kind": "buff" }]
+    },
+    {
+      "round": 2,
+      "actions": [{ "playerId": "p2", "type": "dian", "name": "点", "target": "p1" }],
+      "log": [{ "text": "Bravo 使用「点」打 Alpha。", "kind": "action" }]
+    }
+  ]
+}
