@@ -128,6 +128,7 @@ function createRoomSystem(send, options) {
         infinity: p.infinity,
         flaw: p.flaw,
         pendingFlaw: p.pendingFlaw,
+        hasFist: p.hasFist, fistsReceived: p.fistsReceived, chargedRound: p.chargedRound,
         alive: p.alive,
         role: role,
         connected: slot ? (slot.type === "ai" || slot.type === "manager" || slot.connected !== false) : true,
@@ -142,6 +143,7 @@ function createRoomSystem(send, options) {
     const st = room.state;
     return {
       type: "round_state",
+      ruleset: room.ruleset,
       round: st.round,
       maxRounds: st.maxRounds,
       seat: seat,
@@ -167,6 +169,7 @@ function createRoomSystem(send, options) {
     const mySlot = seatInfo ? room.slots[seatInfo.seat] : null;
     return {
       type: "room_state",
+      ruleset: room.ruleset,
       code: room.code,
       started: room.started,
       isOwner: isOwner,
@@ -310,7 +313,7 @@ function createRoomSystem(send, options) {
       };
     });
     if (room.autoTimer) { clearTimeout(room.autoTimer); room.autoTimer = null; }
-    room.state = Engine.createGame({ mode: "online", players: players, maxRounds: 60 });
+    room.state = Engine.createGame({ mode: "online", ruleset: room.ruleset, players: players });
     room.initialPlayers = clonePlayers(room.state.players);
     room.snapshots = [];
     room.started = true;
@@ -319,7 +322,7 @@ function createRoomSystem(send, options) {
     room.adminSuper = false;
     room.spectatorPause = false;
 
-    broadcast(room, { type: "game_started", players: playersPayload(room), maxRounds: 60 });
+    broadcast(room, { type: "game_started", players: playersPayload(room), maxRounds: room.state.maxRounds });
     broadcastRound(room, null);
     updatePacing(room);
   }
@@ -396,6 +399,7 @@ function createRoomSystem(send, options) {
       }
       const room = {
         code: code,
+        ruleset: message.ruleset === "melee" ? "melee" : "standard",
         ownerId: socketId,
         password: message.password ? String(message.password) : null,
         adminMode: false,
@@ -788,7 +792,7 @@ function createRoomSystem(send, options) {
       const seat = Number(message.seat);
       const p = room.state.players[seat];
       if (!p) return sendTo(socketId, { type: "error", msg: "座位不存在。" });
-      p.zan = Math.max(0, Math.min(999, Number(message.zan) || 0));
+      p.zan = Math.max(0, Math.min(Engine.maxZan(room.state.ruleset), Number(message.zan) || 0));
       broadcastRound(room, null);
       return;
     }

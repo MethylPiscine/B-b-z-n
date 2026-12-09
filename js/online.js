@@ -1,4 +1,4 @@
-﻿/*
+/*
  * 波波攒 · 联机客户端
  * 服务器权威：客户端只提交动作、渲染快照。
  */
@@ -107,6 +107,7 @@
   let modifySkill = true;
   let round = 1;
   let players = [];
+  let ruleset = "standard";
   let lastRound = null;
   let myTurn = false;
   let submitted = false;
@@ -341,6 +342,8 @@
   }
 
   function onRoomState(msg) {
+    ruleset = msg.ruleset || "standard";
+    document.getElementById("lobbyRuleset").textContent = ruleset === "melee" ? "肉搏模式" : "标准模式";
     roomCode = msg.code;
     isOwner = !!msg.isOwner;
     mySeat = msg.seat;
@@ -372,6 +375,8 @@
   }
 
   function onRoundState(msg) {
+    ruleset = msg.ruleset || "standard";
+    document.getElementById("gameRuleset").textContent = ruleset === "melee" ? "肉搏模式" : "标准模式";
     started = true;
     gameover = !!msg.gameover;
     if (msg.isOwner !== undefined) isOwner = !!msg.isOwner;
@@ -698,7 +703,7 @@
       '<div class="admin-context-row' + (hpDisabled ? " is-disabled" : "") + '">' +
         '<span>攒</span>' +
         '<button class="admin-step" data-step="zan-1" type="button">−</button>' +
-        '<input type="number" min="0" max="999" value="' + p.zan + '" data-field="zan">' +
+        '<input type="number" min="0" max="' + Engine.maxZan(ruleset) + '" value="' + p.zan + '" data-field="zan">' +
         '<button class="admin-step" data-step="zan+1" type="button">＋</button>' +
       '</div>' +
       '<div class="admin-context-row' + (hpDisabled ? " is-disabled" : "") + '">' +
@@ -734,7 +739,7 @@
         const delta = step.indexOf("+") >= 0 ? 1 : -1;
         const input = menu.querySelector('[data-field="' + field + '"]');
         const base = input ? (Number(input.value) || 0) : (field === "hp" ? p.hp : p.zan);
-        const value = Math.max(0, Math.min(999, base + delta));
+        const value = Math.max(0, Math.min(field === "hp" ? 999 : Engine.maxZan(ruleset), base + delta));
         send(field === "hp"
           ? { type: "admin_set_hp", seat: seat, hp: value }
           : { type: "admin_set_zan", seat: seat, zan: value });
@@ -746,7 +751,7 @@
       input.addEventListener("change", function () {
         if (!modifyHp) return;
         const field = input.getAttribute("data-field");
-        const value = Math.max(0, Math.min(999, Number(input.value) || 0));
+        const value = Math.max(0, Math.min(Number(input.max), Number(input.value) || 0));
         input.value = value;
         send(field === "hp"
           ? { type: "admin_set_hp", seat: seat, hp: value }
@@ -795,21 +800,12 @@
     picker.id = "adminSkillPicker";
     picker.className = "admin-skill-picker";
 
-    const engineState = {
-      players: players.map(function (x) {
-        return {
-          id: x.id, name: x.name, hp: x.hp, zan: x.zan, infinity: !!x.infinity,
-          flaw: x.flaw || 0, pendingFlaw: x.pendingFlaw || 0, alive: !!x.alive
-        };
-      }),
-      phase: "choosing"
-    };
-    const legal = Engine.getLegalActions(engineState, p.id).map(function (o) { return o.type; });
+    const legal = Engine.getLegalActions(mirrorState(), p.id).map(o => o.type);
     const groups = [
-      { title: "攒类", types: ["zan", "zan10", "zanInf"] },
-      { title: "攻击类", types: ["dian", "dao", "qiang", "fireball", "chui", "nuke", "haixiao", "sheshen"] },
-      { title: "防御类", types: ["defense", "reflect", "dodge", "gaofang", "wave", "xiwang", "closure", "barrier"] },
-      { title: "其它类", types: ["absorb", "selfdestruct", "noop"] }
+      { title: "攒类", types: Engine.ACTION_GROUPS[0].types },
+      { title: "攻击类", types: Engine.ACTION_GROUPS[1].types.concat(Engine.ACTION_GROUPS[2].types) },
+      { title: "防御类", types: Engine.ACTION_GROUPS[3].types },
+      { title: "其它类", types: Engine.ACTION_GROUPS[4].types }
     ];
 
     picker.innerHTML = '<div class="skill-picker-title">' + escapeHtml(p.name) + ' · 选择本回合技能</div>' +
@@ -817,7 +813,7 @@
         return '<div class="skill-group"><span class="skill-group-label">' + group.title + '</span>' +
           '<div class="skill-chips">' + group.types.map(function (type) {
             const def = Engine.ACTIONS[type];
-            if (!def) return "";
+            if (!def || !Engine.allowedInRuleset(ruleset, type)) return "";
             const ok = legal.indexOf(type) >= 0;
             return '<button type="button" class="skill-chip' + (ok ? "" : " is-locked") +
               '" data-type="' + type + '"' + (ok ? "" : " disabled") + ">" + escapeHtml(def.name) + "</button>";
@@ -1027,6 +1023,7 @@
       const chips = [];
       if (!p.alive) chips.push('<span class="status-chip status-dead">已倒下</span>');
       if (p.infinity) chips.push('<span class="status-chip status-inf">无限攒</span>');
+      if (p.fistsReceived) chips.push('<span class="status-chip">' + (p.hasFist ? "👊 持拳" : "已用拳") + "</span>");
       if (p.flaw > 0) chips.push('<span class="status-chip status-flaw">破绽 ×' + p.flaw + "</span>");
       if (p.pendingFlaw > 0) chips.push('<span class="status-chip status-flaw-pending">破绽待生效 ×' + p.pendingFlaw + "</span>");
       if (!chips.length) chips.push('<span class="status-chip status-none">正常</span>');
@@ -1101,10 +1098,12 @@
     return {
       phase: "choosing",
       round: round,
+      ruleset: ruleset,
       players: players.map(function (p) {
         return {
           id: p.id, name: p.name, hp: p.hp, maxHp: 6, zan: p.zan,
           infinity: p.infinity, flaw: p.flaw, pendingFlaw: p.pendingFlaw,
+          hasFist: p.hasFist, chargedRound: p.chargedRound,
           alive: p.alive, defense: null
         };
       }),
@@ -1140,6 +1139,7 @@
       if (!def) return;
       if (extra.dual && players.length < 3) return;
       if (extra.dual && others.length < 2) return;
+      if (!Engine.allowedInRuleset(ruleset, type)) return;
       if (type === "zanInf" && p.infinity) return;
       const legalOpt = legalMap.get(type + (extra.dual ? ":dual" : ""));
       list.push({
@@ -1161,6 +1161,7 @@
     add("zan"); add("zan10"); add("zanInf");
     add("dian"); add("dao"); add("qiang");
     add("qiang", { dual: true, needTwoTargets: true, cost: 2 });
+    add("buyFist"); add("chargeFist"); add("punch"); add("taunt");
     add("fireball"); add("haixiao"); add("chui"); add("sheshen"); add("nuke");
     add("defense"); add("reflect"); add("dodge"); add("gaofang"); add("wave"); add("xiwang"); add("closure"); add("barrier");
     add("absorb"); add("selfdestruct"); add("noop");
@@ -1279,7 +1280,7 @@
         btn.innerHTML =
           '<span class="action-top"><span class="action-name"><span class="action-key">' +
             escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.keyFor(opt.type, opt.dual)) || "") +
-            "</span>" + escapeHtml(opt.name) + "</span>" +
+            "</span>" + (Engine.ACTIONS[opt.type].icon || "") + escapeHtml(opt.name) + "</span>" +
           '<span class="action-cost">' + (opt.cost === 0 ? "免费" : opt.cost + " 攒") + "</span></span>" +
           '<span class="action-brief">' + escapeHtml(opt.brief || "") + "</span>" +
           '<span class="action-desc">' + escapeHtml(opt.desc || "") + "</span>";
@@ -1460,7 +1461,8 @@
     const winner = msg.winner ? (players.find(function (p) { return p.id === msg.winner; }) || null) : null;
     if (!winner) {
       el.onlineEndTitle.textContent = "并列";
-      el.onlineEndSub.textContent = "无人独占胜出。";
+      el.onlineEndSub.textContent = (msg.ranking || []).some(row => row.alive)
+        ? "达到回合上限，存活玩家先比较血量，血量相同再比较攒数，两项相同则并列。" : "无人独占胜出。";
     } else if (winner.id === (currentPlayer() ? currentPlayer().id : "")) {
       el.onlineEndTitle.textContent = "你赢了";
       el.onlineEndSub.textContent = "你活到了最后。";
@@ -1644,6 +1646,7 @@
       reconnectToken = "";
       send({
         type: "create",
+        ruleset: document.getElementById("ruleset").value,
         name: displayName(),
         code: (el.createCodeInput.value || "").trim().toUpperCase(),
         password: (el.passwordInput.value || "").trim()

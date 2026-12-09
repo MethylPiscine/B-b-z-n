@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "bobozan",
   "version": "0.4.0",
   "private": true,
@@ -8,6 +8,7 @@
     "start": "node server.js",
     "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/dev.ps1",
     "test": "node --test test/engine.test.js test/ai.test.js test/advanced.test.js test/multiplayer.test.js test/mcts.test.js test/personality.test.js test/personality-advanced.test.js test/rooms.test.js test/rule-update.test.js test/weighted.test.js test/table.test.js test/ui-dom.test.js",
+    "test:training": "node --test test/cfr-training.test.js test/finite-cfr.test.js",
     "test:ui": "node --test test/ui-dom.test.js"
   },
   "keywords": ["game", "multiplayer", "websocket", "ai"],

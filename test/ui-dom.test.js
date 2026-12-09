@@ -95,7 +95,7 @@ function roundState(overrides) {
   return Object.assign({
     type: "round_state",
     round: 1,
-    maxRounds: 60,
+    maxRounds: 25,
     seat: 0,
     gameover: false,
     adminMode: true,
@@ -123,7 +123,7 @@ function roundState(overrides) {
 
 function start(c, overrides) {
   c.socket.receive(roomState());
-  c.socket.receive({ type: "game_started", players: [], maxRounds: 60 });
+  c.socket.receive({ type: "game_started", players: [], maxRounds: 25 });
   c.socket.receive(roundState(overrides));
 }
 

@@ -33,6 +33,29 @@ function makeSystem(opts) {
 const owner = "s1";
 const p2 = "s2";
 
+test("联机肉搏：管理员改攒封顶，25 回合后同血量按攒决胜", t => {
+  const { sys, lastFor } = makeSystem();
+  t.after(() => sys._clearTimers());
+  sys.handle(owner, { type: "create", name: "房主", ruleset: "melee" });
+  sys.handle(owner, { type: "add_slot", slotType: "player" });
+  const { code } = lastFor(owner, "room_state");
+  sys.handle(p2, { type: "join", code, name: "玩家" });
+  sys.handle(owner, { type: "start" });
+  assert.equal(lastFor(p2, "game_started").maxRounds, 25);
+  sys.handle(owner, { type: "admin_mode", enabled: true });
+  sys.handle(owner, { type: "admin_set_zan", seat: 0, zan: 99 });
+  assert.equal(lastFor(p2, "round_state").players[0].zan, 6);
+  for (let round = 1; round <= 25; round++) {
+    for (const seat of [owner, p2]) {
+      sys.handle(seat, { type: "move", action: { type: "defense" } });
+    }
+  }
+  const result = lastFor(p2, "gameover");
+  assert.equal(result.history.length, 25);
+  assert.equal(result.winner, "p1");
+  assert.deepEqual(result.ranking.map(row => row.rank), [1, 2]);
+});
+
 test("房主建房 → 加机器/玩家位 → 玩家加入 → 开局", function () {
   const t = makeSystem();
   const sys = t.sys;

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * 波波攒 · 规则引擎
  * ------------------------------------------------------------
  * 纯函数式状态机，不依赖 DOM，可直接在浏览器和 Node 中运行。
@@ -6,7 +6,6 @@
  * 当前 MVP 范围：
  *   - 已实现：攒、十攒、无限攒、点、刀、枪、火球、防御、反弹、遁地、波、
  *             无行动、自爆、吸。
- *   - 暂缓：海啸、重锤、摄神、核弹，以及只为它们服务的“高防/希望人没事”。
  *
  * 规则来源：ver26.11.07/波波攒 介绍.txt、程序设计方法.txt。
  * 有歧义处按“先能完整判定胜负”的原则做了收束，详见 README.md。
@@ -22,6 +21,17 @@
 
   const VERSION = "0.2.0";
   const MAX_HP = 6;
+  const MAX_ROUNDS = 25;
+
+  function maxZan(ruleset) {
+    return ruleset === "melee" ? 6 : 25;
+  }
+
+  function gainZan(state, player, amount) {
+    const before = player.zan;
+    player.zan = Math.min(maxZan(state.ruleset), before + amount);
+    return player.zan - before;
+  }
 
   /* ------------------------------------------------------------------ *
    * 操作表
@@ -48,6 +58,14 @@
       id: "dao", name: "刀", category: "attack", cost: 1, speed: 1, damage: 2, target: "enemy",
       brief: "2 伤害 · 最先结算", desc: "对单体造成 2 点伤害。刀造成的致命伤会延迟到自爆轮确认。"
     },
+    buyFist: { id: "buyFist", name: "购拳", icon: "👊", category: "special", cost: 1, speed: 12,
+      brief: "购买一拳 · 可被吸", desc: "整局第二次获得拳时直接死亡，即使第一拳已用掉。" },
+    chargeFist: { id: "chargeFist", name: "蓄力", icon: "💪", category: "special", cost: 0, speed: 0,
+      brief: "持拳蓄力", desc: "蓄力成功后，下一回合可出拳。若有人吸向你，吸取者死亡，本次蓄力失效；你保留拳，可重新蓄力。" },
+    punch: { id: "punch", name: "出拳", icon: "👊", category: "attack", cost: 0, speed: 1.5, damage: 18, target: "enemy",
+      brief: "消耗一拳 · 18 伤害", desc: "双方互相出拳时两拳抵消。吸到路径者死亡。高防、遁地、结界可挡。" },
+    taunt: { id: "taunt", name: "嘲讽", icon: "🙌", category: "attack", cost: 2, speed: 10, damage: 6, target: "enemy",
+      brief: "精神攻击 · 与枪互攻时反制", desc: "攒类可防，可被吸改向。与枪互攻时枪手受到 2 点伤害。" },
     qiang: {
       id: "qiang", name: "枪", category: "attack", cost: 1, speed: 10, damage: 6, target: "enemy",
       brief: "6 伤害", desc: "对单体造成 6 点伤害。3 人以上时，可消耗 2 个攒同时打两个目标。"
@@ -69,7 +87,7 @@
     sheshen: {
       id: "sheshen", name: "摄神", category: "attack", cost: 5, speed: 7,
       damageGroup: 18, damageSingle: 24, target: "all",
-      brief: "群体 18 · 单体 24 · 后置破绽", desc: "消耗 5 个攒攻击敌人：敌人≥2 时全体 18 点，只剩 1 名敌人时单体 24 点；并赋予后置 1 回合破绽。若目标有正向 Buff（无限攒），改为清除其正向 Buff。希望人没事会取消本回合的摄神。与重锤同速；若相遇，摄神使用者不受重锤伤害，重锤使用者受 4 点伤害。"
+      brief: "群体 18 · 单体 24 · 后置破绽", desc: "消耗 5 个攒攻击敌人：敌人≥2 时全体 18 点，只剩 1 名敌人时单体 24 点；并赋予后置 1 回合破绽。若目标有正向 Buff（无限攒），改为清除其正向 Buff。希望人没事会取消本回合的摄神，摄神使用者反噬受到后置 1 回合破绽。与重锤同速；若相遇，摄神使用者不受重锤伤害，重锤使用者受 4 点伤害。"
     },
     nuke: {
       id: "nuke", name: "核弹", category: "attack", cost: 6, speed: 5,
@@ -87,11 +105,11 @@
     },
     dodge: {
       id: "dodge", name: "遁地", category: "defense", cost: 2, speed: 0,
-      brief: "挡点 / 枪 / 火 / 重锤 / 核弹", desc: "完全抵御点、枪、火球、重锤、核弹。"
+      brief: "挡点 / 枪 / 火 / 重锤 / 核弹", desc: "完全抵御点、枪、火球、重锤、核弹、出拳。"
     },
     gaofang: {
       id: "gaofang", name: "高防", category: "defense", cost: 1, speed: 0,
-      brief: "挡重锤", desc: "完全抵御重锤。"
+      brief: "挡重锤 / 出拳", desc: "完全抵御重锤和出拳。"
     },
     wave: {
       id: "wave", name: "波", category: "defense", cost: 0, speed: 0,
@@ -99,12 +117,12 @@
     },
     xiwang: {
       id: "xiwang", name: "希望人没事", category: "defense", cost: 1, speed: 0,
-      brief: "全场取消摄神", desc: "场上只要有一人使用，摄神取念在本回合被取消（不产生伤害/破绽，也不反噬）。"
+      brief: "全场取消摄神", desc: "场上只要有一人使用，摄神取念在本回合被取消（不产生伤害/破绽），摄神使用者反噬受到后置 1 回合破绽。"
     },
     closure: {
       id: "closure", name: "封闭", category: "defense", cost: 1, speed: 0,
       brief: "挡精神 / 破绽 · 每次判定 +1 攒",
-      desc: "进入 1 回合封闭状态：完全抵御精神类攻击（摄神、海啸）和破绽等 debuff；每遭受一次精神攻击判定，获得 1 个攒。封闭不能被吸。"
+      desc: "进入 1 回合封闭状态：完全抵御精神类攻击（摄神、海啸、嘲讽）和破绽等 debuff；每遭受一次精神攻击判定，获得 1 个攒。封闭不能被吸。"
     },
     barrier: {
       id: "barrier", name: "结界", category: "defense", cost: 4, speed: 0,
@@ -131,28 +149,41 @@
     "zan", "zan10", "zanInf",
     "dian", "dao", "qiang", "fireball", "chui", "nuke", "haixiao", "sheshen",
     "defense", "reflect", "dodge", "gaofang", "wave", "xiwang", "closure", "barrier",
-    "absorb", "selfdestruct", "noop"
+    "absorb", "selfdestruct", "noop", "buyFist", "chargeFist", "punch", "taunt"
   ];
   const DEFENSE_TYPES = new Set(["defense", "reflect", "dodge", "gaofang", "wave", "xiwang", "closure", "barrier"]);
-  const MENTAL_ATTACKS = new Set(["sheshen", "haixiao"]);
+  const MENTAL_ATTACKS = new Set(["sheshen", "haixiao", "taunt"]);
   const DEBUFF_ATTACKS = new Set(["sheshen"]);
 
   /* 技能选择页的四行分组（ver AI 修正） */
   const ACTION_GROUPS = [
     { key: "zan", name: "攒类", types: ["zan", "zan10", "zanInf"] },
-    { key: "attackPhysical", name: "攻击类 · 物理", types: ["dian", "dao", "qiang", "fireball", "chui", "nuke"] },
-    { key: "attackMental", name: "攻击类 · 精神", types: ["haixiao", "sheshen"] },
+    { key: "attackPhysical", name: "攻击类 · 物理", types: ["dian", "dao", "qiang", "fireball", "chui", "nuke", "punch"] },
+    { key: "attackMental", name: "攻击类 · 精神", types: ["haixiao", "sheshen", "taunt"] },
     { key: "defense", name: "防御类（物理 / 精神 / 全能）", types: ["defense", "reflect", "dodge", "gaofang", "wave", "xiwang", "closure", "barrier"] },
-    { key: "utility", name: "功能类", types: ["absorb", "selfdestruct", "noop"] }
+    { key: "utility", name: "功能类", types: ["buyFist", "chargeFist", "absorb", "selfdestruct", "noop"] }
   ];
-  const SINGLE_TARGET_ATTACKS = new Set(["dian", "qiang", "fireball"]);
+  const SINGLE_TARGET_ATTACKS = new Set(["dian", "qiang", "fireball", "taunt"]);
   const AOE_ATTACKS = new Set(["haixiao", "chui", "sheshen", "nuke"]);
   const ATTACK_TYPES = new Set(["dian", "dao", "qiang", "fireball", "chui", "nuke", "sheshen", "haixiao"]);
   const ZAN_TYPES = new Set(["zan", "zan10", "zanInf"]);
 
+  const MELEE_ACTIONS = new Set(["zan", "dian", "dao", "buyFist", "chargeFist", "punch", "defense", "gaofang", "wave", "absorb"]);
+  function allowedInRuleset(ruleset, type) {
+    return ruleset !== "melee" || MELEE_ACTIONS.has(type);
+  }
+
+  function fistReady(state, p, type) {
+    if (type === "chargeFist") return !!p.hasFist;
+    if (type === "punch") return !!p.hasFist && p.chargedRound === state.round - 1;
+    return true;
+  }
+
   const SPEED_TIERS = [
     { key: "declare", name: "防御 / 自爆声明", speed: 0 },
     { key: "dao", name: "刀", speed: 1 },
+    { key: "fistWind", name: "拳风", speed: 1.25 },
+    { key: "punch", name: "出拳", speed: 1.5 },
     { key: "absorbSelf", name: "吸（自爆）", speed: 2 },
     { key: "absorbAttack", name: "吸（改道）", speed: 3 },
     { key: "selfdestruct", name: "自爆", speed: 4 },
@@ -200,6 +231,9 @@
       infinity: !!config.infinity,
       flaw: config.flaw == null ? 0 : Number(config.flaw),
       pendingFlaw: 0,
+      hasFist: false,
+      fistsReceived: 0,
+      chargedRound: null,
       alive: true,
       defense: null,
       pendingDeath: false,
@@ -217,6 +251,7 @@
       : [{ name: "玩家 1" }, { name: "玩家 2" }];
     const state = {
       version: VERSION,
+      ruleset: config.ruleset === "melee" ? "melee" : "standard",
       mode: config.mode || "hotseat",
       round: 0,
       phase: "idle",
@@ -225,8 +260,7 @@
       lastRound: null,
       winner: null,
       ranking: [],
-      // 回合上限（家规）：超过后按剩余状态定胜负，避免 AI 互刷永远不结束
-      maxRounds: config.maxRounds == null ? null : Number(config.maxRounds)
+      maxRounds: MAX_ROUNDS
     };
     beginRound(state);
     return state;
@@ -238,6 +272,7 @@
     state.phase = "choosing";
     state.lastRound = null;
     state.players.forEach(function (p) {
+      p.zan = Math.min(p.zan, maxZan(state.ruleset));
       p.defense = null;
       p.pendingDeath = false;
       if (p.pendingFlaw > 0) {
@@ -268,7 +303,7 @@
     function push(type, extra) {
       extra = extra || {};
       const def = ACTIONS[type];
-      if (!def) return;
+      if (!def || !allowedInRuleset(state.ruleset, type) || !fistReady(state, p, type)) return;
       let cost = extra.cost == null ? def.cost : extra.cost;
       if (p.infinity) cost = 0;
       if (cost > 0 && p.zan < cost) return;
@@ -330,6 +365,7 @@
     push("selfdestruct");
     push("noop");
 
+    for (const type of ["buyFist", "chargeFist", "punch", "taunt"]) push(type);
     return options;
   }
 
@@ -340,7 +376,7 @@
   function normalizeAction(state, p, raw, log) {
     const fallback = { type: "noop", cost: 0, target: null, targets: null, dual: false };
     if (!p || !p.alive) return fallback;
-    if (!raw || !ACTIONS[raw.type]) return fallback;
+    if (!raw || !ACTIONS[raw.type] || !allowedInRuleset(state.ruleset, raw.type) || !fistReady(state, p, raw.type)) return fallback;
 
     if (p.flaw > 0 && raw.type !== "selfdestruct" && raw.type !== "noop") {
       log.push({
@@ -527,6 +563,8 @@
       const a = actions[i];
       if (!p.alive) continue;
 
+      if (a.type === "chargeFist") p.chargedRound = state.round;
+      if (a.type === "punch") p.hasFist = false;
       if (DEFENSE_TYPES.has(a.type)) p.defense = a.type;
       if (a.cost > 0 && !p.infinity) {
         p.zan = Math.max(0, p.zan - a.cost);
@@ -564,7 +602,7 @@
     });
 
     /* ---------- 刀 ----------
-       刀比较特殊：唯一一个不能相抵的攻击，同速互刀双方都会受伤。 */
+       同速互刀双方都会受伤。 */
     let damage = new Map();
     state.players.forEach(function (p) {
       if (!p.alive) return;
@@ -588,6 +626,44 @@
       }
     });
     commitDamage(state, damage, "dao", 1, log);
+
+    const windTargets = new Set();
+    for (const p of alivePlayers(state)) {
+      const a = actionOf(p.id);
+      if (a.type === "chargeFist" || a.type === "punch") windTargets.add(p.id);
+      if (a.type === "punch") windTargets.add(a.target);
+    }
+    for (const p of alivePlayers(state)) {
+      const a = actionOf(p.id);
+      if (a.type === "absorb" && windTargets.has(a.target)) {
+        markDead(state, p, 1.25);
+        log.push({ tier: "fistWind", kind: "death", playerId: p.id, text: p.name + " 吸到拳风，直接死亡。" });
+        const target = getPlayer(state, a.target);
+        if (actionOf(target.id).type === "chargeFist" && target.chargedRound === state.round) {
+          target.chargedRound = null;
+          log.push({ tier: "fistWind", kind: "warn", playerId: target.id, text: target.name + " 的蓄力被打断，仍持有一拳。" });
+        }
+      }
+    }
+    damage = new Map();
+    for (const p of alivePlayers(state)) {
+      const a = actionOf(p.id);
+      if (a.type !== "punch") continue;
+      const target = getPlayer(state, a.target);
+      if (!target.alive) continue;
+      const opposing = actionOf(target.id);
+      if (opposing.type === "punch" && opposing.target === p.id) {
+        if (p.id < target.id) {
+          log.push({ tier: "punch", kind: "block", playerId: p.id, targetId: target.id,
+            text: p.name + " 与 " + target.name + " 的一拳对撞，两拳抵消。" });
+        }
+        continue;
+      }
+      if (["gaofang", "dodge", "barrier"].includes(target.defense)) {
+        log.push({ tier: "punch", kind: "block", playerId: target.id, text: target.name + " 挡下了一拳。" });
+      } else addDamage(damage, target.id, ACTIONS.punch.damage);
+    }
+    commitDamage(state, damage, "punch", 1.5, log);
 
     /* ---------- 吸：收集所有“吸”的指向 ---------- */
     const absorbEdges = [];
@@ -764,7 +840,7 @@
       { key: "nuke", types: ["nuke"], speed: 5, name: "核弹" },
       { key: "chui", types: ["sheshen", "chui"], speed: 7, name: "重锤 / 摄神" },
       { key: "haixiao", types: ["haixiao", "fireball"], speed: 9, name: "海啸 / 火球" },
-      { key: "qiang", types: ["qiang"], speed: 10, name: "枪" },
+      { key: "qiang", types: ["qiang", "taunt"], speed: 10, name: "枪" },
       { key: "dian", types: ["dian"], speed: 11, name: "点" }
     ].forEach(function (tier) {
       const tierDamage = new Map();
@@ -811,6 +887,14 @@
           const a2 = getPlayer(state, e2.attackerId);
           if (!a2 || !a2.alive) continue;
           if (e1.attackerId === e2.targetId && e1.targetId === e2.attackerId) {
+            if (e1.type !== e2.type && [e1.type, e2.type].includes("taunt")) {
+              const gunner = e1.type === "qiang" ? a1 : a2;
+              cancelledEvents.add(e1);
+              cancelledEvents.add(e2);
+              addDamage(tierDamage, gunner.id, 2);
+              log.push({ tier: tier.key, kind: "attack", playerId: gunner.id, text: gunner.name + " 的枪遭遇嘲讽，受到 2 点伤害。" });
+              break;
+            }
             cancelledEvents.add(e1);
             cancelledEvents.add(e2);
             log.push({
@@ -866,9 +950,10 @@
             return p.alive && p.defense === "xiwang";
           });
           if (hope) {
+            attacker.pendingFlaw += 1;
             log.push({
               tier: tier.key, kind: "block",
-              text: "场上有人使用了「希望人没事」，本回合的摄神被取消（不反噬）。",
+              text: "场上有人使用了「希望人没事」，本回合的摄神被取消，" + attacker.name + " 反噬受到后置 1 回合破绽。",
               playerId: attacker.id
             });
             return;
@@ -908,10 +993,10 @@
 
           // 封闭：挡精神/破绽，每次精神判定 +1 攒
           if (MENTAL_ATTACKS.has(ev.type) && target.defense === "closure") {
-            target.zan += 1;
+            const gained = gainZan(state, target, 1);
             log.push({
               tier: tier.key, kind: "block",
-              text: target.name + " 的「封闭」抵御了" + tier.name + "，并获得 1 个攒。",
+              text: target.name + " 的「封闭」抵御了" + tier.name + "，并获得 " + gained + " 个攒。",
               playerId: target.id
             });
             return;
@@ -1052,6 +1137,15 @@
           return;
         }
 
+        if (ev.type === "taunt") {
+          if (target.defense === "closure") gainZan(state, target, 1);
+          const blocked = target.defense === "closure" || ZAN_TYPES.has(actionOf(target.id).type);
+          if (!blocked) addDamage(tierDamage, target.id, ev.damage);
+          log.push({ tier: tier.key, kind: blocked ? "block" : "attack", playerId: target.id,
+            text: target.name + (blocked ? " 挡下了嘲讽。" : " 被嘲讽命中。") });
+          return;
+        }
+
         // 海啸与火球同速：火球指向海啸使用者时，火球不造成伤害
         if (ev.type === "fireball" && aoeTierEvents.some(function (e) {
           return e.type === "haixiao" && e.attackerId === target.id;
@@ -1148,6 +1242,19 @@
     });
 
     /* ---------- 吸（攒） ---------- */
+    for (const buyer of alivePlayers(state)) {
+      if (actionOf(buyer.id).type !== "buyFist") continue;
+      const recipients = absorbEdges.filter(edge => edge.targetId === buyer.id)
+        .map(edge => getPlayer(state, edge.absorberId)).filter(p => p.alive);
+      if (!recipients.length) recipients.push(buyer);
+      for (const p of recipients) {
+        p.fistsReceived = (p.fistsReceived || 0) + 1;
+        if (p.fistsReceived >= 2) markDead(state, p, 12);
+        else p.hasFist = true;
+        log.push({ tier: "absorbZan", kind: p.alive ? "buff" : "death", playerId: p.id,
+          text: p.name + (p.alive ? " 获得一拳。" : " 整局第二次获得一拳，直接死亡。") });
+      }
+    }
     const zanBuckets = new Map();
     absorbEdges.forEach(function (edge) {
       const target = getPlayer(state, edge.targetId);
@@ -1197,10 +1304,10 @@
       const share = Math.ceil(amount / valid.length);
       valid.forEach(function (id) {
         const a = getPlayer(state, id);
-        a.zan += share;
+        const gained = gainZan(state, a, share);
         log.push({
           tier: "absorbZan", kind: "buff",
-          text: a.name + " 吸走了 " + target.name + " 的" + ACTIONS[act.type].name + "，获得 " + share + " 个攒。",
+          text: a.name + " 吸走了 " + target.name + " 的" + ACTIONS[act.type].name + "，获得 " + gained + " 个攒。",
           playerId: a.id
         });
       });
@@ -1227,18 +1334,18 @@
       if (cancelledZan.has(p.id)) return;
 
       if (a.type === "zan") {
-        p.zan += 1;
+        const gained = gainZan(state, p, 1);
         log.push({
           tier: "zan", kind: "buff",
-          text: p.name + " 获得 1 个攒，共 " + p.zan + " 个。",
+          text: p.name + " 获得 " + gained + " 个攒，共 " + p.zan + " 个。",
           playerId: p.id
         });
       } else if (a.type === "zan10") {
-        p.zan += 10;
+        const gained = gainZan(state, p, 10);
         p.pendingFlaw += 1;
         log.push({
           tier: "zan", kind: "buff",
-          text: p.name + " 获得 10 个攒，共 " + p.zan + " 个；下回合破绽。",
+          text: p.name + " 获得 " + gained + " 个攒，共 " + p.zan + " 个；下回合破绽。",
           playerId: p.id
         });
       } else if (a.type === "zanInf") {
@@ -1286,14 +1393,13 @@
       state.phase = "gameover";
       state.ranking = computeRanking(state);
       state.winner = determineWinner(state);
-    } else if (state.maxRounds && round >= state.maxRounds) {
-      // 家规：达到回合上限后按“血量 > 攒”排名定胜负
+    } else if (round >= MAX_ROUNDS) {
       state.phase = "gameover";
       state.ranking = computeRanking(state);
       state.winner = determineWinner(state);
       log.push({
         tier: "zan", kind: "warn",
-        text: "对局达到回合上限（" + state.maxRounds + "），按当前血量与攒判定名次。"
+        text: "已结算第 " + MAX_ROUNDS + " 回合，存活玩家先比较血量，血量相同再比较攒数，两项相同则并列。"
       });
     } else {
       state.phase = "resolved";
@@ -1307,6 +1413,8 @@
   return {
     VERSION: VERSION,
     MAX_HP: MAX_HP,
+    MAX_ROUNDS: MAX_ROUNDS,
+    maxZan: maxZan,
     ACTIONS: ACTIONS,
     ACTION_LIST: ACTION_LIST,
     ACTION_IDS: ACTION_IDS,
@@ -1314,6 +1422,7 @@
     ACTION_GROUPS: ACTION_GROUPS,
     MENTAL_ATTACKS: MENTAL_ATTACKS,
     DEBUFF_ATTACKS: DEBUFF_ATTACKS,
+    allowedInRuleset: allowedInRuleset,
     SPEED_TIERS: SPEED_TIERS,
     createGame: createGame,
     beginRound: beginRound,
