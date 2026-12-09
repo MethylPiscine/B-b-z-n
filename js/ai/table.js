@@ -10,7 +10,7 @@
 })(globalThis, function (Engine) {
   "use strict";
 
-  const rulesVersion = "2026-12-08";
+  const rulesVersion = "2026-12-09";
   const fields = "hp,zan,flaw,pendingFlaw,infinity,hasFist,fistsReceived,charged";
   const modes = ["standard", "melee"];
   const tables = new Map();

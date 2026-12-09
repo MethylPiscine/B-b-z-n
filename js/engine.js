@@ -56,10 +56,10 @@
     },
     dao: {
       id: "dao", name: "刀", category: "attack", cost: 1, speed: 1, damage: 2, target: "enemy",
-      brief: "2 伤害 · 最先结算", desc: "对单体造成 2 点伤害。刀造成的致命伤会延迟到自爆轮确认。"
+      brief: "2 伤害 · 最先结算", desc: "对单体造成 2 点伤害。致命伤在刀轮结束时确认死亡，取消全部后续行动。"
     },
     buyFist: { id: "buyFist", name: "购拳", icon: "👊", category: "special", cost: 1, speed: 12,
-      brief: "购买一拳 · 可被吸", desc: "整局第二次获得拳时直接死亡，即使第一拳已用掉。" },
+      brief: "购买一拳 · 可被吸", desc: "整局获得过一拳就不能再购拳。吸到第二拳会死亡且吸取失效。" },
     chargeFist: { id: "chargeFist", name: "蓄力", icon: "💪", category: "special", cost: 0, speed: 0,
       brief: "持拳蓄力", desc: "蓄力成功后，下一回合可出拳。若有人吸向你，吸取者死亡，本次蓄力失效；你保留拳，可重新蓄力。" },
     punch: { id: "punch", name: "出拳", icon: "👊", category: "attack", cost: 0, speed: 1.5, damage: 18, target: "enemy",
@@ -168,12 +168,13 @@
   const ATTACK_TYPES = new Set(["dian", "dao", "qiang", "fireball", "chui", "nuke", "sheshen", "haixiao"]);
   const ZAN_TYPES = new Set(["zan", "zan10", "zanInf"]);
 
-  const MELEE_ACTIONS = new Set(["zan", "dian", "dao", "buyFist", "chargeFist", "punch", "defense", "gaofang", "wave", "absorb"]);
+  const MELEE_ACTIONS = new Set(["zan", "dian", "dao", "buyFist", "chargeFist", "punch", "defense", "gaofang", "wave", "absorb", "selfdestruct"]);
   function allowedInRuleset(ruleset, type) {
     return ruleset !== "melee" || MELEE_ACTIONS.has(type);
   }
 
   function fistReady(state, p, type) {
+    if (type === "buyFist") return !p.hasFist && !(p.fistsReceived > 0);
     if (type === "chargeFist") return !!p.hasFist;
     if (type === "punch") return !!p.hasFist && p.chargedRound === state.round - 1;
     return true;
@@ -236,7 +237,6 @@
       chargedRound: null,
       alive: true,
       defense: null,
-      pendingDeath: false,
       deathRound: null,
       deathTier: null,
       isAI: !!config.isAI,
@@ -274,7 +274,6 @@
     state.players.forEach(function (p) {
       p.zan = Math.min(p.zan, maxZan(state.ruleset));
       p.defense = null;
-      p.pendingDeath = false;
       if (p.pendingFlaw > 0) {
         p.flaw += p.pendingFlaw;
         p.pendingFlaw = 0;
@@ -476,21 +475,12 @@
 
       if (p.hp <= 0) {
         p.hp = 0;
-        if (tierKey === "dao") {
-          p.pendingDeath = true;
-          log.push({
-            tier: tierKey, kind: "danger",
-            text: p.name + " 受到致命刀伤（" + dmgText + " 点），将在自爆轮确认死亡。",
-            playerId: p.id
-          });
-        } else {
-          markDead(state, p, tierSpeed);
-          log.push({
-            tier: tierKey, kind: "death",
-            text: p.name + " 受到 " + dmgText + " 点伤害，倒下了。",
-            playerId: p.id
-          });
-        }
+        markDead(state, p, tierSpeed);
+        log.push({
+          tier: tierKey, kind: "death",
+          text: p.name + " 受到 " + dmgText + " 点伤害，倒下了。",
+          playerId: p.id
+        });
       } else {
         log.push({
           tier: tierKey, kind: "damage",
@@ -809,18 +799,6 @@
     });
     commitDamage(state, damage, "selfdestruct", 4, log);
 
-    // 刀造成的致命伤在自爆轮确认
-    state.players.forEach(function (p) {
-      if (p.alive && p.pendingDeath) {
-        p.pendingDeath = false;
-        markDead(state, p, 4);
-        log.push({
-          tier: "selfdestruct", kind: "death",
-          text: p.name + " 的刀伤在自爆轮确认，倒下了。",
-          playerId: p.id
-        });
-      }
-    });
 
     /* ---------- 核弹 / 摄神 / 重锤 / 海啸 / 火球 / 枪 / 点 ---------- */
     function aoeFormOf(id) {
@@ -1246,7 +1224,6 @@
       if (actionOf(buyer.id).type !== "buyFist") continue;
       const recipients = absorbEdges.filter(edge => edge.targetId === buyer.id)
         .map(edge => getPlayer(state, edge.absorberId)).filter(p => p.alive);
-      if (!recipients.length) recipients.push(buyer);
       for (const p of recipients) {
         p.fistsReceived = (p.fistsReceived || 0) + 1;
         if (p.fistsReceived >= 2) markDead(state, p, 12);
@@ -1254,6 +1231,12 @@
         log.push({ tier: "absorbZan", kind: p.alive ? "buff" : "death", playerId: p.id,
           text: p.name + (p.alive ? " 获得一拳。" : " 整局第二次获得一拳，直接死亡。") });
       }
+      // 吸取者在分配中死亡时，吸取失效。
+      if (recipients.some(p => p.alive)) continue;
+      buyer.fistsReceived = (buyer.fistsReceived || 0) + 1;
+      buyer.hasFist = true;
+      log.push({ tier: "absorbZan", kind: "buff", playerId: buyer.id,
+        text: buyer.name + " 获得一拳。" });
     }
     const zanBuckets = new Map();
     absorbEdges.forEach(function (edge) {
@@ -1363,7 +1346,6 @@
     state.players.forEach(function (p) {
       if (p.flaw > 0) p.flaw -= 1;
       p.defense = null;
-      p.pendingDeath = false;
     });
 
     const lastRound = {

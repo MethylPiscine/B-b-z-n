@@ -34,7 +34,7 @@ for (const ruleset of ["standard","melee"]) {
     assert.ok(!actions(skipped,0).some(m => m.type === "punch"));
     const spent = play(charged,"punch","punch");
     assert.ok(spent.players.every(p => p.hp === 6 && !p.hasFist && p.fistsReceived === 1));
-    assert.equal(play(spent,"buyFist","zan").players[0].alive,false);
+    assert.ok(!actions(spent,0).some(m => m.type === "buyFist"));
     assert.equal(play(charged,"punch","zan").players[1].alive,false);
     for (const state of [s,held,charged,spent]) {
       assert.equal(state.ruleset,ruleset);
@@ -48,5 +48,30 @@ for (const ruleset of ["standard","melee"]) {
     assert.throws(() => Table.importEntries(data, ruleset === "standard" ? "melee" : "standard"));
     assert.throws(() => Table.importEntries({...data, entries:[{key:config.state,avg:[1]}]}));
     assert.ok(Table.choose(charged,"p1"));
+  });
+}
+
+for (const ruleset of ["standard","melee"]) {
+  test(ruleset + " 训练：新版刀轮终局和旧规则表拒绝", () => {
+    const key = [6,2,0,0,0,0,0,0,2,0,0,0,0,1,1,1];
+    const fresh = () => Table.restore(key,ruleset);
+    for (const move of ["punch","selfdestruct"]) {
+      const s = play(fresh(),"dao",move);
+      assert.equal(s.winner,"p1");
+      assert.equal(s.players[0].hp,6);
+    }
+    assert.equal(play(fresh(),"dao","wave").players[1].hp,2);
+    const bothLow = Table.restore([2,1,0,0,0,0,0,0,2,1,0,0,0,0,0,0],ruleset);
+    const mutual = play(bothLow,"dao","dao");
+    assert.equal(mutual.phase,"gameover");
+    assert.equal(mutual.winner,null);
+    const second = Table.restore([6,1,0,0,0,0,0,0,6,0,0,0,0,0,1,0],ruleset);
+    const regained = play(second,"buyFist","absorb");
+    assert.equal(regained.winner,"p1");
+    assert.equal(regained.players[0].hasFist,true);
+    const meta = Table.metadata(ruleset);
+    assert.throws(() => Table.importEntries({
+      ...meta, version:3, rulesVersion:"2026-12-08", fields:meta.fields+",remaining", entries:[]
+    }),/策略版本/);
   });
 }

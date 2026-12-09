@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createRoomSystem } = require("../js/server/rooms.js");
+const AI = require("../js/ai.js");
 const Names = require("../js/data/names.js");
 
 /* ------------------------------------------------------------------ *
@@ -718,9 +719,11 @@ test("随机种子：mulberry32 同种子可复现、不同种子不同", functi
  * 观看模式：所有真人阵亡后暂停，由观众推进（ver26.11.09）
  * ------------------------------------------------------------------ */
 
-test("观看模式：真人全灭但仍有观众时暂停 AI 对局，next_round 手动推进", function () {
+test("观看模式：真人全灭但仍有观众时暂停 AI 对局，next_round 手动推进", function (testContext) {
   const t = makeSystem();
   const sys = t.sys;
+  testContext.after(() => sys._clearTimers());
+  testContext.mock.method(AI, "choose", () => ({ type: "defense" }));
 
   sys.handle(owner, { type: "create", name: "房主" });
   sys.handle(owner, { type: "add_slot", slotType: "player" });
@@ -881,9 +884,11 @@ test("重连：round_state 与 gameover 都带 isOwner，结束时仍能识别�
   t.sys._clearTimers();
 });
 
-test("观看模式：房主可以强制结束本局", function () {
+test("观看模式：房主可以强制结束本局", function (testContext) {
   const t = makeSystem();
   const sys = t.sys;
+  testContext.after(() => sys._clearTimers());
+  testContext.mock.method(AI, "choose", () => ({ type: "defense" }));
 
   sys.handle(owner, { type: "create", name: "房主" });
   sys.handle(owner, { type: "add_slot", slotType: "player" });

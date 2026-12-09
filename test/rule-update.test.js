@@ -182,7 +182,8 @@ test("购拳按分配时生存状态结算，多名吸取者各得一拳", () =>
   const second = makeGame([{ zan: 1 }, {}, { zan: 1 }]);
   second.players[0].fistsReceived = 1;
   Engine.resolveRound(second, [act("buyFist"), act("absorb", "p1"), act("qiang", "p2")]);
-  assert.deepEqual(second.players.map(p => p.alive), [false, false, true]);
+  assert.deepEqual(second.players.map(p => p.alive), [true, false, true]);
+  assert.equal(second.players[0].zan, 1, "非法购拳不扣费");
 });
 
 test("购拳、蓄力、出拳跨回合，拳风先于自爆且不改变目标", () => {
@@ -209,7 +210,7 @@ test("购拳、蓄力、出拳跨回合，拳风先于自爆且不改变目标",
 test("肉搏白名单及引擎对越权或未蓄力出招的处理", () => {
   const s = Engine.createGame({ ruleset: "melee", players: [{ zan: 20 }, { zan: 20 }] });
   assert.deepEqual(Engine.getLegalActions(s, "p1").map(o => o.type).sort(),
-    ["zan", "dian", "dao", "defense", "gaofang", "wave", "absorb", "buyFist"].sort());
+    ["zan", "dian", "dao", "defense", "gaofang", "wave", "absorb", "buyFist", "selfdestruct"].sort());
   Engine.resolveRound(s, [act("taunt"), act("punch")]);
   assert.deepEqual(s.players.map(p => p.hp), [6, 6]);
   assert.deepEqual(s.players.map(p => p.zan), [6, 6]);
