@@ -53,7 +53,7 @@ node tools/e2e-admin.mjs            # Playwright 真浏览器管理员模式 E2E
 2 人网页 AI 默认 `setLevel("table")`，通过 `js/ai/table.js` 读取 `training/models/cfr_strategy_full.json`：
 本地页面异步 fetch 策略表，联机服务端 Node 进程首次使用时同步读取；状态不在表中、人数不是 2、或表未加载时自动回退到原 `hard` 策略。
 
-`npm test` 验证游戏和联机功能。训练评估脚本和 `npm run test:training` 需要另行准备与当前规则配套的 `training/tabular_cfr_full.js`。仓库原有的 Python 训练器和旧策略表仍可供查阅。当前查表模式需要与所选玩法匹配的新表，可在单机页面手动导入。
+`npm test` 验证游戏和联机功能。训练环境与策略表单独提供。训练评估脚本和 `npm run test:training` 需要另行准备与当前规则配套的 `training/tabular_cfr_full.js`。当前查表模式需要与所选玩法匹配的新表，可在单机页面手动导入。
 
 ## 已实装范围
 
