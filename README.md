@@ -1,4 +1,4 @@
-﻿# 波波攒 · MVP 0.4
+# 波波攒 · MVP 0.4
 
 一个零依赖的波波攒网页对战原型。支持 **2–8 人联机房间 / 同屏混战**；新版页面把玩家围成一圈，攒/HP 两种显示模式（首页可切换），并支持鼠标点头像选目标、悬浮看历史、管理员多控与随时保存。
 
@@ -50,8 +50,10 @@ node tools/e2e-admin.mjs            # Playwright 真浏览器管理员模式 E2E
 
 当前 162 条 Node 用例覆盖：攒/十攒/无限攒、破绽、防御/反弹/遁地/波/高防/希望人没事、点/刀/枪/火球、海啸/重锤/摄神/核弹、自爆、吸（吸点、吸枪、吸攒、自爆传递）、同速抵消、三人双枪、刀伤延迟、高级技能速度与免疫关系、多人 AI、回合上限、联机房间流程/断线托管、管理员角色系统、78 名字池、AI 人格/贝叶斯/Level-k/CFR，以及 jsdom 下的管理员右键 / Shift+左键 / SUPER 序列 / 创建加入 tab / 观看模式 / 复盘交互。另有 20 项 Playwright 真浏览器 E2E。
 
-2 人网页 AI 默认 `setLevel("table")`，通过 `js/ai/table.js` 读取 `training/cfr_strategy_full.json`：
+2 人网页 AI 默认 `setLevel("table")`，通过 `js/ai/table.js` 读取 `training/models/cfr_strategy_full.json`：
 本地页面异步 fetch 策略表，联机服务端 Node 进程首次使用时同步读取；状态不在表中、人数不是 2、或表未加载时自动回退到原 `hard` 策略。
+
+`npm test` 验证游戏和联机功能。训练评估脚本和 `npm run test:training` 需要另行准备与当前规则配套的 `training/tabular_cfr_full.js`。仓库原有的 Python 训练器和旧策略表仍可供查阅。当前查表模式需要与所选玩法匹配的新表，可在单机页面手动导入。
 
 ## 已实装范围
 
@@ -131,11 +133,11 @@ ver26.11.09/
 ├─ js/ai/weighted.js       纯权重随机策略（自博弈数据生成）
 ├─ js/ai/table.js          训练策略表加载/查询（2 人，缺失状态自动回退）
 ├─ tools/export-game-schema.js 导出双人基础规则 schema（Python 接口）
-├─ training/tabular_cfr.py Python Tabular CFR / regret-matching（2 人基础）
+├─ training/CFR-v3.exe 双人训练与查询窗口
 ├─ training/tabular_cfr_full.py Python Tabular CFR（2 人完整规则）
 ├─ tools/export-game-schema-full.js 导出完整 2 人规则 schema
-├─ training/game_schema.json 基础规则 schema
-├─ training/game_schema_full.json 完整规则 schema
+├─ training/outputs/ 自训练策略表
+├─ training/models/game_schema_full.json 完整规则 schema
 ├─ js/ui.js                单机/同屏交互（2–4 人）
 ├─ js/hotkeys.js           键盘快捷键（技能字母键、目标数字键、Enter 确认）
 ├─ js/replay.js            对局复盘（快照回放 / 自动播放 / 上传 JSON）
@@ -187,7 +189,7 @@ ver26.11.09/
 - 服务端权威结算：客户端只提交动作、渲染快照，不本地结算；AI 座位由服务器控制。
 - **8 人局**：座位上限 8；≥3 人时按 CFR / MCTS 路由。玩家阵亡后不再阻塞结算；**所有真人阵亡但仍有观众在线时会暂停**，由观众点「下一回合」或按 Enter 逐回合观看 AI 对局；观众也可以点旁边的「退出观战」离开，房主则显示为「强制结束本局」。完全没有观众时才自动快速推进。
 - **断线重连**：游戏中断线后，座位先由 AI 托管；客户端会自动用 token 重连（最多 6 次），回到原座位继续。token 存在 `sessionStorage`，所以同一标签页刷新后也能自动回到原座位。大厅里断线会释放座位（需要重新加入）。
-- 回合超时 90 秒自动按“无行动”处理；AI 对局 60 回合上限。
+- 回合超时 90 秒自动按“无行动”处理；第 25 回合结算后，仍存活的多人并列第一。标准模式攒上限 25，肉搏模式 6。
 - **阵亡显示**：已阵亡玩家排在玩家序列末尾，声明轮显示“已阵亡”，不再出现“无行动”。
 - **键盘快捷键**：技能用字母键（按钮上标注），目标用数字键，Enter 确认/继续，Esc 取消选择。创建/加入页的输入框按 Enter 可直接提交；回合揭晓、结束页、管理员弹窗也支持 Enter。
 - **新版圆形棋盘**：首页可切换「经典 / 圆形」；攒和 HP 可选「图标+数字 / 一颗颗」；鼠标悬浮头像看最近出招；选技能后点头像即可指定目标。

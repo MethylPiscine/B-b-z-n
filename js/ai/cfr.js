@@ -37,6 +37,7 @@
   function fastClone(state) {
     return {
       version: state.version,
+      ruleset: state.ruleset,
       mode: state.mode,
       round: state.round,
       phase: state.phase,

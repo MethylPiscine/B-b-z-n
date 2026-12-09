@@ -35,7 +35,6 @@ function legalTypes(state, id) {
 
 test("三人 AI 混战能正常跑完并分出胜负（带回合上限）", function () {
   const s = makeGame([{}, {}, {}]);
-  s.maxRounds = 40; // 家规：40 回合后按剩余状态定名次
   let rounds = 0;
   while (s.phase !== "gameover" && rounds < 60) {
     // 走入口（2 人残局时自动切回双人搜索）
@@ -47,7 +46,7 @@ test("三人 AI 混战能正常跑完并分出胜负（带回合上限）", func
     rounds++;
   }
   assert.equal(s.phase, "gameover");
-  assert.ok(rounds <= 40, "回合上限应在 40 回合内生效，实际 " + rounds);
+  assert.ok(rounds <= 25, "回合上限应在 25 回合内生效，实际 " + rounds);
 });
 
 test("多人 AI：能打死的残血优先作为攻击目标", function () {

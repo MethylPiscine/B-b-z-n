@@ -1896,6 +1896,9 @@ button { font: inherit; color: inherit; }
   text-align: left;
 }
 
+#cfrFile { max-width: 100%; min-width: 0; }
+#cfrStatus { font-size: .875rem; overflow-wrap: anywhere; }
+
 .settings-title {
   margin-bottom: 10px;
   color: var(--muted);
