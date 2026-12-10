@@ -43,6 +43,8 @@
       else if (opt.type === "chui") best = Math.max(best, enemyCount >= 2 ? 15 : 21);
       else if (opt.type === "sheshen") best = Math.max(best, enemyCount >= 2 ? 18 : 24);
       else if (opt.type === "nuke") best = Math.max(best, enemyCount >= 2 ? 27 : 36);
+      else if (opt.type === "punch") best = Math.max(best, 18);
+      else if (opt.type === "taunt") best = Math.max(best, 6);
     });
     return best;
   }
@@ -144,6 +146,8 @@
       if (type === "chui") return target.hp <= (count >= 2 ? 15 : 21);
       if (type === "sheshen") return target.hp <= (count >= 2 ? 18 : 24);
       if (type === "nuke") return target.hp <= (count >= 2 ? 27 : 36);
+      if (type === "punch") return target.hp <= 18;
+      if (type === "taunt") return target.hp <= 6;
       return false;
     }
 
@@ -173,6 +177,8 @@
         case "chui": w = atk(enemies.length >= 2 ? 15 : 21, opt.cost, canKill("chui"), !!opt.dual); break;
         case "sheshen": w = atk(enemies.length >= 2 ? 18 : 24, opt.cost, canKill("sheshen"), !!opt.dual); break;
         case "nuke": w = atk(enemies.length >= 2 ? 27 : 36, opt.cost, canKill("nuke"), !!opt.dual); break;
+        case "punch": w = atk(18, opt.cost, canKill("punch"), false) + 5; break;
+        case "taunt": w = atk(6, opt.cost, canKill("taunt"), false) + (threat && threat.zan > 0 ? 2 : 0); break;
 
         case "zan":
           w = meZan <= 1 ? 30 : (meZan <= 3 ? 16 : 6);
@@ -183,6 +189,12 @@
           break;
         case "zanInf":
           w = (meZan <= 3 && me.hp > 3) ? 4 : 0.6;
+          break;
+        case "buyFist":
+          w = meZan >= 1 && me.hp > 2 ? 15 : 1.5;
+          break;
+        case "chargeFist":
+          w = 19;
           break;
 
         case "defense":

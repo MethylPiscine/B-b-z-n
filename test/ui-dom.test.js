@@ -59,11 +59,44 @@ function makeClient() {
   window.confirm = function () { return true; };
   window.alert = function () {};
 
-  ["js/engine.js", "js/board-circle.js", "js/hotkeys.js", "js/replay.js", "js/online.js"].forEach(function (file) {
+  ["js/engine.js", "js/board-circle.js", "js/settings-ui.js", "js/skill-tooltip.js", "js/hotkeys.js", "js/replay.js", "js/online.js"].forEach(function (file) {
     window.eval(read(file));
   });
 
   return { dom: dom, window: window, document: document, sent: sent, socket: FakeWebSocket.last, FakeWebSocket: FakeWebSocket };
+}
+
+function makeSingleClient() {
+  const dom = new JSDOM(read("index.html"), {
+    url: "http://localhost:5173/index.html",
+    runScripts: "outside-only",
+    pretendToBeVisual: true
+  });
+  const window = dom.window;
+  window.scrollTo = function () {};
+  window.fetch = function () { return Promise.reject(new Error("offline test")); };
+  [
+    "js/engine.js",
+    "js/ai/personality.js",
+    "js/ai/heuristic.js",
+    "js/ai/multiplayer.js",
+    "js/ai/search.js",
+    "js/ai/beliefs.js",
+    "js/ai/mcts.js",
+    "js/ai/levelk.js",
+    "js/ai/cfr.js",
+    "js/ai/weighted.js",
+    "js/ai/cases.js",
+    "js/ai/table.js",
+    "js/ai.js",
+    "js/board-circle.js",
+    "js/settings-ui.js",
+    "js/skill-tooltip.js",
+    "js/hotkeys.js",
+    "js/replay.js",
+    "js/ui.js"
+  ].forEach(function (file) { window.eval(read(file)); });
+  return { dom: dom, window: window, document: window.document };
 }
 
 function flush() {
@@ -152,6 +185,325 @@ function clearMenus(document) {
   });
   document.getElementById("adminDialog").hidden = true;
 }
+
+test("页面设置：首次进入弹出，保存主题、设备与技能显示方式", async function () {
+  const c = makeClient();
+  await flush();
+
+  const overlay = c.document.getElementById("settingsOverlay");
+  assert.ok(overlay, "应生成页面设置弹窗");
+  assert.equal(overlay.hidden, false, "首次进入应直接显示设置");
+
+  c.document.querySelector('#settingsOverlay [data-setting="theme"][data-value="peiyang"]').click();
+  assert.equal(c.document.documentElement.dataset.theme, "peiyang", "点击蓝色应即时预览");
+  c.document.querySelector('#settingsOverlay [data-setting="deviceMode"][data-value="mobile"]').click();
+  c.document.querySelector('#settingsOverlay [data-setting="ruleset"][data-value="melee"]').click();
+  const temperature = c.document.getElementById("settingsCfrTemperature");
+  temperature.value = "2.2";
+  temperature.dispatchEvent(new c.window.Event("input", { bubbles: true }));
+  assert.equal(c.document.querySelector('#settingsOverlay [data-setting="skillDisplay"]'), null,
+    "技能介绍开关应从设置中移除");
+  c.document.getElementById("settingsSaveBtn").click();
+
+  assert.equal(c.document.documentElement.dataset.theme, "peiyang");
+  assert.equal(c.document.documentElement.dataset.device, "mobile");
+  assert.equal(c.document.documentElement.dataset.skillDisplay, "compact");
+  assert.equal(overlay.hidden, true, "保存后应关闭设置");
+
+  const saved = JSON.parse(c.window.localStorage.getItem("bobozan_ui"));
+  assert.equal(saved.theme, "peiyang");
+  assert.equal(saved.deviceMode, "mobile");
+  assert.equal(saved.ruleset, "melee");
+  assert.equal(saved.cfrTemperature, 2.2);
+  assert.equal(saved.skillDisplay, "compact");
+
+  c.dom.window.close();
+});
+
+test("单机开局：技能列表正常渲染，不因目标候选计算报错", async function () {
+  const c = makeSingleClient();
+  await flush();
+  c.document.getElementById("settingsCloseBtn").click();
+  c.document.querySelector('[data-mode="ai3"]').click();
+  await new Promise(function (resolve) { setTimeout(resolve, 20); });
+
+  assert.equal(c.document.getElementById("gameScreen").hidden, false);
+  assert.ok(c.document.querySelectorAll("#actionGrid .action-card").length > 10,
+    "单机开局后应渲染全部技能卡");
+
+  c.dom.window.close();
+});
+
+test("单机开局：设置里的规则模式传入规则引擎", async function () {
+  const c = makeSingleClient();
+  await flush();
+  c.document.querySelector('[data-setting="ruleset"][data-value="melee"]').click();
+  c.document.getElementById("settingsSaveBtn").click();
+
+  let captured = null;
+  const original = c.window.BoBoZan.createGame;
+  c.window.BoBoZan.createGame = function (config) {
+    captured = config;
+    return original(config);
+  };
+  c.document.querySelector('[data-mode="ai"]').click();
+  await new Promise(function (resolve) { setTimeout(resolve, 20); });
+  assert.equal(captured.ruleset, "melee");
+
+  c.dom.window.close();
+});
+
+test("快捷键：全部唯一，并且技能必须配合 Shift", async function () {
+  const c = makeClient();
+  await flush();
+  const hotkeys = c.window.BoBoZanHotkeys;
+  const keys = Object.values(hotkeys.actionKeys);
+
+  assert.equal(new Set(keys).size, keys.length, "每个技能应有唯一字母");
+  assert.equal(hotkeys.shortcutFor("zan"), "⇧Z");
+  assert.equal(hotkeys.keyFor("buyFist"), "G");
+  assert.equal(hotkeys.keyFor("chargeFist"), "X");
+  assert.equal(hotkeys.keyFor("punch"), "P");
+  assert.equal(hotkeys.keyFor("taunt"), "T");
+
+  const zan = {
+    type: "zan",
+    dual: false,
+    disabled: false
+  };
+  assert.equal(hotkeys.actionByKey([zan], "z", "", { shiftKey: false }), null);
+  assert.equal(hotkeys.actionByKey([zan], "z", "", { shiftKey: true }), zan);
+
+  const disabled = { type: "qiang", dual: false, disabled: true };
+  assert.equal(hotkeys.actionByKey([disabled], "q", "", { shiftKey: true }), disabled,
+    "不可用技能也应能通过快捷键进入技术性爆炸警戒态");
+  assert.equal(hotkeys.targetIndexFromEvent({ key: "!", code: "Digit2" }), 2,
+    "Shift+数字应通过物理按键识别目标序号");
+
+  c.dom.window.close();
+});
+
+test("圆形头像拳徽标：白、红、绿、灰四种状态", async function () {
+  const c = makeClient();
+  await flush();
+  const badge = c.window.BoBoZanBoard.fistBadgeHtml;
+  const parse = function (html) {
+    const host = c.document.createElement("div");
+    host.innerHTML = html;
+    return host.firstElementChild;
+  };
+
+  const none = parse(badge({ hasFist: false, fistsReceived: 0, chargedRound: null }, 2));
+  assert.ok(none.classList.contains("fist-none"));
+  assert.equal(none.textContent, "");
+
+  const owned = parse(badge({ hasFist: true, fistsReceived: 1, chargedRound: null }, 2));
+  assert.ok(owned.classList.contains("fist-owned"));
+  assert.equal(owned.textContent, "拳");
+
+  const ready = parse(badge({ hasFist: true, fistsReceived: 1, chargedRound: 1 }, 2));
+  assert.ok(ready.classList.contains("fist-ready"));
+  assert.equal(ready.textContent, "拳");
+
+  const used = parse(badge({ hasFist: false, fistsReceived: 1, chargedRound: 1 }, 3));
+  assert.ok(used.classList.contains("fist-used"));
+  assert.equal(used.textContent, "");
+
+  const host = c.document.createElement("div");
+  c.document.body.appendChild(host);
+  c.window.BoBoZanBoard.render(host, [{
+    id: "p1", name: "测试", hp: 6, maxHp: 6, zan: 0,
+    infinity: false, flaw: 0, pendingFlaw: 0, alive: true,
+    hasFist: false, fistsReceived: 0, chargedRound: null
+  }], { round: 1 });
+  assert.ok(host.querySelector(".circle-avatar .reserve-badge"),
+    "圆形头像左下角应存在白色备用状态圆点");
+
+  c.dom.window.close();
+});
+
+test("技术性爆炸：不可用技能快捷键进入红色警戒，Enter 提交爆炸", async function () {
+  const c = makeClient();
+  await flush();
+  start(c);
+  c.document.getElementById("settingsCloseBtn").click();
+
+  c.document.dispatchEvent(new c.window.KeyboardEvent("keydown", {
+    key: "Q",
+    code: "KeyQ",
+    shiftKey: true,
+    bubbles: true
+  }));
+
+  assert.ok(c.document.getElementById("onlineSelected").textContent.indexOf("技术性爆炸") >= 0);
+  assert.equal(c.document.getElementById("onlineConfirm").textContent, "技术性爆炸");
+  assert.equal(c.document.getElementById("onlineConfirm").disabled, false);
+  assert.ok(c.document.querySelector(".choice-panel").classList.contains("is-danger"));
+  assert.equal(c.document.querySelectorAll("#onlineActionGrid .action-card.is-danger").length, 0,
+    "警戒统一显示在整个技能选择区，而不是单独技能卡");
+
+  c.document.dispatchEvent(new c.window.KeyboardEvent("keydown", {
+    key: "Enter",
+    bubbles: true
+  }));
+
+  const move = c.sent.find(function (message) { return message.type === "move"; });
+  assert.ok(move, "按 Enter 应提交动作");
+  assert.equal(move.action.type, "technicalExplosion");
+
+  c.dom.window.close();
+});
+
+test("多人单体技能：目标使用玩家固定编号和 Shift+数字选择", async function () {
+  const c = makeClient();
+  await flush();
+  const players = [
+    {
+      id: "p1", name: "A", hp: 6, zan: 0, infinity: false,
+      flaw: 0, pendingFlaw: 0, alive: true,
+      role: "manager", connected: true, isAI: false
+    },
+    {
+      id: "p2", name: "B", hp: 6, zan: 0, infinity: false,
+      flaw: 0, pendingFlaw: 0, alive: true,
+      role: "machine", connected: true, isAI: true
+    },
+    {
+      id: "p3", name: "C", hp: 6, zan: 0, infinity: false,
+      flaw: 0, pendingFlaw: 0, alive: true,
+      role: "machine", connected: true, isAI: true
+    }
+  ];
+  start(c, { players: players, roles: ["manager", "machine", "machine"] });
+  c.document.getElementById("settingsCloseBtn").click();
+
+  c.document.dispatchEvent(new c.window.KeyboardEvent("keydown", {
+    key: "D",
+    code: "KeyD",
+    shiftKey: true,
+    bubbles: true
+  }));
+  assert.ok(c.document.getElementById("onlineSelected").textContent.indexOf("点") >= 0);
+  assert.equal(c.document.querySelectorAll("#onlineTargetArea .target-btn.is-selected").length, 0);
+  assert.equal(c.document.querySelector('#onlineTargetArea .target-btn[data-target="p2"] .target-key').textContent, "⇧2");
+  assert.equal(c.document.querySelector('#onlineTargetArea .target-btn[data-target="p3"] .target-key').textContent, "⇧3");
+
+  c.document.dispatchEvent(new c.window.KeyboardEvent("keydown", {
+    key: "2",
+    code: "Digit2",
+    bubbles: true
+  }));
+  assert.equal(c.document.querySelectorAll("#onlineTargetArea .target-btn.is-selected").length, 0,
+    "不按 Shift 的数字键不应选择单体目标");
+
+  c.document.dispatchEvent(new c.window.KeyboardEvent("keydown", {
+    key: "!",
+    code: "Digit2",
+    shiftKey: true,
+    bubbles: true
+  }));
+  const target2 = c.document.querySelector('#onlineTargetArea .target-btn[data-target="p2"]');
+  assert.ok(target2.classList.contains("is-selected"), "Shift+2 应选择固定的玩家 2");
+  assert.ok(c.document.getElementById("onlineSelected").textContent.indexOf("目标 B") >= 0);
+
+  c.document.dispatchEvent(new c.window.KeyboardEvent("keydown", {
+    key: "#",
+    code: "Digit3",
+    shiftKey: true,
+    bubbles: true
+  }));
+  const target3 = c.document.querySelector('#onlineTargetArea .target-btn[data-target="p3"]');
+  assert.ok(target3.classList.contains("is-selected"), "Shift+3 应选择固定的玩家 3");
+  assert.ok(c.document.getElementById("onlineSelected").textContent.indexOf("目标 C") >= 0);
+
+  c.dom.window.close();
+});
+
+test("多人单体技能：选择已阵亡目标会触发技术性爆炸", async function () {
+  const c = makeClient();
+  await flush();
+  const players = [
+    {
+      id: "p1", name: "A", hp: 6, zan: 0, infinity: false,
+      flaw: 0, pendingFlaw: 0, alive: true,
+      role: "manager", connected: true, isAI: false
+    },
+    {
+      id: "p2", name: "B", hp: 6, zan: 0, infinity: false,
+      flaw: 0, pendingFlaw: 0, alive: true,
+      role: "machine", connected: true, isAI: true
+    },
+    {
+      id: "p3", name: "C", hp: 0, zan: 0, infinity: false,
+      flaw: 0, pendingFlaw: 0, alive: false,
+      role: "machine", connected: true, isAI: true
+    }
+  ];
+  start(c, { players: players, roles: ["manager", "machine", "machine"] });
+  c.document.getElementById("settingsCloseBtn").click();
+
+  c.document.dispatchEvent(new c.window.KeyboardEvent("keydown", {
+    key: "D",
+    code: "KeyD",
+    shiftKey: true,
+    bubbles: true
+  }));
+
+  const deadTarget = c.document.querySelector('#onlineTargetArea .target-btn[data-target="p3"]');
+  assert.ok(deadTarget, "已阵亡玩家应保留为可选目标");
+  assert.ok(deadTarget.classList.contains("is-dead"));
+  assert.equal(deadTarget.disabled, true, "死亡目标不能通过鼠标点击选择");
+  deadTarget.click();
+  assert.equal(c.document.querySelectorAll("#onlineTargetArea .target-btn.is-selected").length, 0);
+  assert.ok(c.document.getElementById("onlineSelected").textContent.indexOf("技术性爆炸") < 0);
+
+  c.document.dispatchEvent(new c.window.KeyboardEvent("keydown", {
+    key: "#",
+    code: "Digit3",
+    shiftKey: true,
+    bubbles: true
+  }));
+
+  const selectedDeadTarget = c.document.querySelector('#onlineTargetArea .target-btn[data-target="p3"]');
+  assert.ok(selectedDeadTarget.classList.contains("is-selected"));
+  assert.ok(c.document.getElementById("onlineSelected").textContent.indexOf("技术性爆炸") >= 0);
+  assert.equal(c.document.getElementById("onlineConfirm").textContent, "技术性爆炸");
+  assert.ok(c.document.querySelector(".choice-panel").classList.contains("is-danger"),
+    "死亡目标警戒应覆盖整个技能选择区");
+  assert.equal(c.document.querySelectorAll("#onlineActionGrid .action-card.is-danger").length, 0);
+
+  c.document.dispatchEvent(new c.window.KeyboardEvent("keydown", {
+    key: "Enter",
+    bubbles: true
+  }));
+  const move = c.sent.find(function (message) { return message.type === "move"; });
+  assert.ok(move);
+  assert.equal(move.action.type, "technicalExplosion");
+
+  c.dom.window.close();
+});
+
+test("技能气泡：悬停显示完整介绍，离开后隐藏", async function () {
+  const c = makeClient();
+  await flush();
+  start(c);
+
+  const card = c.document.querySelector('#onlineActionGrid .action-card[data-action-type="zan"]');
+  assert.ok(card, "应存在攒技能卡");
+  fire(c.window, card, "mouseenter");
+
+  const tip = c.document.getElementById("skillTooltip");
+  assert.ok(tip, "应创建技能气泡");
+  assert.equal(tip.hidden, false);
+  assert.ok(tip.textContent.indexOf("获得 1 个攒") >= 0, "气泡应显示完整技能介绍");
+  assert.ok(tip.textContent.indexOf("免费") >= 0, "气泡应显示费用");
+
+  fire(c.window, card, "mouseleave");
+  await new Promise(function (resolve) { setTimeout(resolve, 100); });
+  assert.equal(tip.hidden, true, "鼠标离开后应隐藏");
+
+  c.dom.window.close();
+});
 
 test("管理员模式：开关、2×2 按钮、角色环 class", async function () {
   const c = makeClient();
@@ -514,10 +866,15 @@ test("技能选择：按四行分组渲染", async function () {
     return row.querySelector(".action-row-label").textContent;
   });
   assert.ok(labels.some(function (t) { return t.indexOf("攒类") >= 0; }));
-  assert.ok(labels.some(function (t) { return t.indexOf("攻击类 · 物理") >= 0; }));
-  assert.ok(labels.some(function (t) { return t.indexOf("攻击类 · 精神") >= 0; }));
+  assert.ok(labels.some(function (t) { return t.indexOf("物理") >= 0; }));
+  assert.ok(labels.some(function (t) { return t.indexOf("精神") >= 0; }));
   assert.ok(labels.some(function (t) { return t.indexOf("防御类") >= 0; }));
   assert.ok(labels.some(function (t) { return t.indexOf("功能类") >= 0; }));
+  const text = c.document.getElementById("onlineActionGrid").textContent;
+  assert.ok(text.indexOf("购拳") >= 0);
+  assert.ok(text.indexOf("蓄力") >= 0);
+  assert.ok(text.indexOf("出拳") >= 0);
+  assert.ok(text.indexOf("嘲讽") >= 0);
 
   c.dom.window.close();
 });

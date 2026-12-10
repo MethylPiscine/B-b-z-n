@@ -140,6 +140,11 @@
     noop: {
       id: "noop", name: "无行动", category: "special", cost: 0, speed: 99,
       brief: "跳过", desc: "本回合什么都不做。"
+    },
+    technicalExplosion: {
+      id: "technicalExplosion", name: "技术性爆炸", category: "special", cost: 0, speed: -1,
+      brief: "立刻出局",
+      desc: "选中当前不可用的技能或把单体技能指向已阵亡玩家后确认触发。自身立即出局，不造成邻位伤害。"
     }
   };
 
@@ -422,6 +427,16 @@
     } else if (def.target === "enemy") {
       target = raw.target;
       if (!target && others.length === 1) target = others[0];
+      const targetPlayer = target ? getPlayer(state, target) : null;
+      if (targetPlayer && !targetPlayer.alive) {
+        log.push({
+          tier: "technicalExplosion", kind: "warn",
+          text: p.name + " 将「" + def.name + "」指向已阵亡的 " + targetPlayer.name +
+            "，触发技术性爆炸。",
+          playerId: p.id, targetId: targetPlayer.id
+        });
+        return { type: "technicalExplosion", cost: 0, target: null, targets: null, dual: false };
+      }
       if (!target || others.indexOf(target) < 0) {
         log.push({
           tier: "declare", kind: "warn",
@@ -541,6 +556,13 @@
     const actions = state.players.map(function (p, i) {
       return normalizeAction(state, p, (rawActions || [])[i], log);
     });
+    const technicalExplosionIds = new Set();
+    actions.forEach(function (action, index) {
+      if (action.type === "technicalExplosion") technicalExplosionIds.add(state.players[index].id);
+    });
+    const battleAliveIds = new Set(Array.from(aliveStartIds).filter(function (id) {
+      return !technicalExplosionIds.has(id);
+    }));
     const actionById = new Map();
     state.players.forEach(function (p, i) { actionById.set(p.id, actions[i]); });
     function actionOf(id) {
@@ -802,7 +824,7 @@
 
     /* ---------- 核弹 / 摄神 / 重锤 / 海啸 / 火球 / 枪 / 点 ---------- */
     function aoeFormOf(id) {
-      const enemyCount = aliveStartIds.has(id) ? aliveStartIds.size - 1 : aliveStartIds.size;
+      const enemyCount = battleAliveIds.has(id) ? battleAliveIds.size - 1 : battleAliveIds.size;
       return enemyCount <= 1 ? "single" : "group";
     }
     const aoeActions = [];

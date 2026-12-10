@@ -1,8 +1,8 @@
 /*
  * 波波攒 · 键盘快捷键
  *
- * 技能键改为“拼音首字母”（可能重复，例如 点/刀/遁地 都是 D）。
- * 同一字母对应多个技能时，连续按该键会循环切换。
+ * 所有技能使用互不重复的 Shift+字母组合。
+ * 常用技能优先使用拼音首字母；冲突时使用第二字拼音或通行动作词。
  * 目标用数字键；Enter 确认；Esc 逐级取消。
  */
 (function (root) {
@@ -10,36 +10,50 @@
 
   const ACTION_KEYS = {
     zan: "Z",        // 攒
-    zan10: "S",      // 十攒
+    zan10: "E",      // 十攒（ten）
     zanInf: "W",     // 无限攒
     dian: "D",       // 点
-    dao: "D",        // 刀
+    dao: "A",        // 刀（dAo）
     qiang: "Q",      // 枪
     fireball: "H",   // 火球
-    haixiao: "H",    // 海啸
+    haixiao: "L",    // 海啸（浪）
     chui: "C",       // 重锤（锤）
     sheshen: "S",    // 摄神（神）
-    nuke: "H",       // 核弹
+    nuke: "N",       // 核弹（nuke）
     defense: "F",    // 防御
-    reflect: "F",    // 反弹
-    dodge: "D",      // 遁地
-    gaofang: "G",    // 高防
+    reflect: "R",    // 反弹（reflect）
+    dodge: "U",      // 遁地（underground）
+    gaofang: "O",    // 高防（armOr）
     wave: "B",       // 波
-    xiwang: "X",     // 希望人没事
-    absorb: "X",     // 吸
-    selfdestruct: "Z", // 自爆
-    noop: "W"        // 无行动
+    xiwang: "Y",     // 希望人没事
+    closure: "M",    // 封闭（密）
+    barrier: "J",    // 结界
+    absorb: "I",     // 吸（inhale）
+    selfdestruct: "K", // 自爆（kill）
+    noop: "V",       // 无行动（pass）
+    buyFist: "G",    // 购拳
+    chargeFist: "X", // 蓄力
+    punch: "P",      // 出拳
+    taunt: "T"       // 嘲讽
   };
 
   function keyFor(type, dual) {
     return ACTION_KEYS[type] || "";
   }
 
+  function shortcutFor(type, dual) {
+    const key = keyFor(type, dual);
+    return key ? "⇧" + key : "";
+  }
+
   /* 在同一字母的候选里循环；currentKey 形如 "qiang:dual" */
-  function actionByKey(options, key, currentKey) {
-    const upper = String(key || "").toUpperCase();
+  function actionByKey(options, key, currentKey, modifiers) {
+    if (!modifiers || !modifiers.shiftKey) return null;
+    const code = String(modifiers.code || "");
+    const codeKey = /^Key[A-Z]$/.test(code) ? code.slice(3) : "";
+    const upper = String(codeKey || key || "").toUpperCase();
     const matches = options.filter(function (opt) {
-      return !opt.disabled && keyFor(opt.type, opt.dual) === upper;
+      return keyFor(opt.type, opt.dual) === upper;
     });
     if (!matches.length) return null;
 
@@ -52,7 +66,16 @@
   root.BoBoZanHotkeys = {
     actionKeys: ACTION_KEYS,
     keyFor: keyFor,
+    shortcutFor: shortcutFor,
     actionByKey: actionByKey,
-    targetKey: function (index) { return String(index + 1); }
+    targetKey: function (index) { return String(index + 1); },
+    targetIndexFromEvent: function (event) {
+      if (!event) return 0;
+      const code = String(event.code || "");
+      const codeMatch = code.match(/^(?:Digit|Numpad)([1-9])$/);
+      if (codeMatch) return Number(codeMatch[1]);
+      const key = String(event.key || "");
+      return /^[1-9]$/.test(key) ? Number(key) : 0;
+    }
   };
 })(typeof window !== "undefined" ? window : this);

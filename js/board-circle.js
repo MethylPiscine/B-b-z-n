@@ -12,9 +12,14 @@
 
   const KEY = "bobozan_ui";
   const DEFAULTS = {
-    layout: "classic",   // classic | circle
-    zanMode: "count",    // count | pips
-    hpMode: "hex",       // count | pips | hex
+    deviceMode: "auto",       // auto | mobile | desktop
+    theme: "tsinghua",        // tsinghua | peiyang
+    ruleset: "standard",      // standard | melee
+    cfrTemperature: 1,         // 1.0 = trained table
+    layout: "classic",        // classic | circle
+    skillDisplay: "compact",  // compact | detailed
+    zanMode: "count",         // count | pips
+    hpMode: "hex",            // count | pips | hex
     seatPalette: "beijing"
   };
 
@@ -33,7 +38,11 @@
   function getSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
-      return Object.assign({}, DEFAULTS, saved || {});
+      const settings = Object.assign({}, DEFAULTS, saved || {});
+      if (settings.theme === "qinghua") settings.theme = "tsinghua";
+      if (settings.theme === "beiyang") settings.theme = "peiyang";
+      if (settings.theme !== "tsinghua" && settings.theme !== "peiyang") settings.theme = DEFAULTS.theme;
+      return settings;
     } catch (error) {
       return Object.assign({}, DEFAULTS);
     }
@@ -156,6 +165,30 @@
     return chips.length ? chips.join("") : '<span class="mini-status normal">正常</span>';
   }
 
+  function fistBadgeHtml(p, round) {
+    const hasFist = !!p.hasFist;
+    const received = Number(p.fistsReceived) || 0;
+    const chargedRound = p.chargedRound == null ? null : Number(p.chargedRound);
+    const currentRound = round == null ? null : Number(round);
+    let state = "none";
+    let label = "";
+    let title = "没有拳";
+    if (hasFist && chargedRound != null && currentRound != null && chargedRound === currentRound - 1) {
+      state = "ready";
+      label = "拳";
+      title = "已蓄力，本回合可以出拳";
+    } else if (hasFist) {
+      state = "owned";
+      label = "拳";
+      title = "持有一拳，尚未完成蓄力";
+    } else if (received > 0) {
+      state = "used";
+      title = "本局的一拳已经用完";
+    }
+    return '<span class="fist-badge fist-' + state + '" title="' + title + '" aria-label="' + title + '">' +
+      label + "</span>";
+  }
+
   function absorbHtml(p, opts) {
     if (!opts.absorbedSkills) return "";
     const names = opts.absorbedSkills(p.id) || [];
@@ -170,6 +203,7 @@
     opts = opts || {};
     const settings = getSettings();
     const n = players.length;
+    const horizontalTwo = n === 2;
     container.innerHTML = "";
     container.className = "circle-board" + (opts.className ? " " + opts.className : "");
 
@@ -181,8 +215,8 @@
     order.forEach(function (seat, pos) {
       const p = players[seat];
       const angle = -Math.PI / 2 + (pos * Math.PI * 2) / n;
-      const x = 50 + Math.cos(angle) * radius;
-      const y = 50 + Math.sin(angle) * radius;
+      const x = horizontalTwo ? (pos === 0 ? 24 : 76) : 50 + Math.cos(angle) * radius;
+      const y = horizontalTwo ? 50 : 50 + Math.sin(angle) * radius;
 
       const node = document.createElement("div");
       const isMe = opts.mySeat === seat;
@@ -206,6 +240,8 @@
         '<div class="circle-node-hp">' + hpHtml(p, settings.hpMode, seat) + "</div>" +
         '<div class="circle-avatar" style="background:' + seatColor(seat) +
           ';color:' + seatTextColor(seat) + '">' +
+          fistBadgeHtml(p, opts.round) +
+          '<span class="reserve-badge" title="备用状态" aria-label="备用状态"></span>' +
           '<span class="circle-seat-no">' + (seat + 1) + "</span>" +
           (isMe ? '<i class="you-dot">你</i>' : "") +
           (controlled && !isMe ? '<i class="ctrl-dot">控</i>' : "") +
@@ -303,6 +339,7 @@
     SEAT_PALETTES: SEAT_PALETTES,
     hexHpHtml: hexHpHtml,
     hpHtml: hpHtml,
+    fistBadgeHtml: fistBadgeHtml,
     DEFAULTS: DEFAULTS
   };
 })(typeof window !== "undefined" ? window : this);

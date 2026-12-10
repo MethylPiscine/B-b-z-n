@@ -10,17 +10,24 @@
 })(globalThis, function (Engine) {
   "use strict";
 
-  const rulesVersion = "2026-12-09";
-  const fields = "hp,zan,flaw,pendingFlaw,infinity,hasFist,fistsReceived,charged";
-  const modes = ["standard", "melee"];
-  const tables = new Map();
+  const MAX_HP = 6;
+  const MAX_ZAN = 20;
+  const MAX_FLAW = 5;
+  const table = new Map();
+  let ready = false;
+  let loading = false;
+  let explicit = false;
   let temperature = 1;
 
-  function setTemperature(value) {
-    if (!Number.isFinite(value) || value < 1 || value > 3) {
-      throw new RangeError("出招温度范围为 1.0 至 3.0");
-    }
-    temperature = value;
+  function keyOf(state, aiId) {
+    const me = Engine.getPlayer(state, aiId);
+    if (!me) return null;
+    const opp = state.players.find(function (p) { return p.id !== aiId; });
+    if (!opp) return null;
+    return [
+      Math.min(MAX_HP, me.hp), Math.min(MAX_ZAN, me.zan), Math.min(MAX_FLAW, me.flaw || 0), me.pendingFlaw || 0, me.infinity ? 1 : 0,
+      Math.min(MAX_HP, opp.hp), Math.min(MAX_ZAN, opp.zan), Math.min(MAX_FLAW, opp.flaw || 0), opp.pendingFlaw || 0, opp.infinity ? 1 : 0
+    ].join(",");
   }
   const filenames = { standard: "cfr_strategy_full.json", melee: "cfr_strategy_melee.json" };
 
@@ -242,49 +249,35 @@
     return isReady(mode);
   }
 
-  async function loadFromUrl(url, mode = "standard") {
-    const previous = tables.get(mode);
-    try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const data = await response.json();
-      if (tables.get(mode) !== previous) return false;
-      importEntries(data, mode);
-      return true;
-    } catch (error) {
-      console.warn("[CFR]", error.message);
-      return false;
-    }
-  }
-
-  function lookup(state, id) {
-    if (state?.players?.length !== 2 || state.phase !== "choosing") return null;
-    const mode = state.ruleset || "standard";
-    const seat = state.players.findIndex(p => p.id === id);
-    if (seat < 0 || !ensureLoaded(mode)) return null;
-    const { legacy, rows, timed } = tables.get(mode);
-    if (legacy && state.players.some(p => p.fistsReceived || p.hasFist)) return null;
-    const key = stateKey(state, seat);
-    if (timed) key.push(Engine.MAX_ROUNDS + 1 - state.round);
-    const probs = rows.get(legacy ? keyOf(state, id) : key.join(","));
-    if (!probs) return null;
-    let options = Engine.getLegalActions(state, id);
-    if (legacy && options.length !== probs.length) options = options.filter(o => !["buyFist","taunt"].includes(o.type));
-    if (!options.length || options.length !== probs.length) return null;
-    return { options, probs };
-  }
-
-  function choose(state, id, rng = Math.random) {
-    const hit = lookup(state, id);
-    if (!hit) return null;
-    const options = hit.options;
-    const probs = temperature === 1 ? hit.probs : hit.probs.map(p => Math.pow(p, 1 / temperature));
-    const total = probs.reduce((sum,x) => sum + Math.max(0,x), 0);
-    if (!(total > 0)) return null;
-    let roll = rng() * total;
+    const weights = probs.map(function (weight) {
+      return Math.pow(Math.max(0, Number(weight) || 0), 1 / temperature);
+    });
+    let total = 0;
+    for (let i = 0; i < weights.length; i++) total += weights[i];
+    if (total <= 0) return null;
+    let roll = (rng || Math.random)() * total;
+    let idx = probs.length - 1;
     for (let i = 0; i < probs.length; i++) {
-      roll -= Math.max(0, probs[i]);
-      if (roll < 0) return toAction(options[i], state, id);
+      roll -= weights[i];
+      if (roll <= 0) { idx = i; break; }
+    }
+    return toAction(options[idx], state, aiId);
+  }
+
+  function setTemperature(value) {
+    temperature = Math.max(1, Math.min(3, Number(value) || 1));
+    return temperature;
+  }
+
+  function best(state, aiId) {
+    const options = optionsOf(state, aiId);
+    if (!options) return null;
+    if (!ensureLoaded()) return null;
+    const probs = table.get(keyOf(state, aiId));
+    if (!probs || probs.length !== options.length) return null;
+    let idx = 0;
+    for (let i = 1; i < probs.length; i++) {
+      if (probs[i] > probs[idx]) idx = i;
     }
     return null;
   }
@@ -302,9 +295,21 @@
   }
 
   if (typeof window !== "undefined" && typeof fetch === "function") {
-    loadFromUrl(window.BOBOZAN_CFR_URL || "training/models/" + filenames.standard);
-    loadFromUrl(window.BOBOZAN_CFR_MELEE_URL || "training/models/" + filenames.melee, "melee");
+    const url = window.BOBOZAN_CFR_URL || "training/cfr_strategy_full.json";
+    loadFromUrl(url);
   }
-  return { name: "table", metadata, filenames, restore, validateKey, stateKey, keyOf, lookup,
-    loadEntries, importEntries, importFile, loadFromUrl, ensureLoaded, setTemperature, choose, best, isReady, size };
+
+  return {
+    name: "table",
+    loadEntries: loadEntries,
+    loadFromUrl: loadFromUrl,
+    ensureLoaded: ensureLoaded,
+    keyOf: keyOf,
+    choose: choose,
+    best: best,
+    setTemperature: setTemperature,
+    getTemperature: function () { return temperature; },
+    isReady: function () { return ready; },
+    size: function () { return table.size; }
+  };
 });

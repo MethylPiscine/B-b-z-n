@@ -146,6 +146,7 @@ function createRoomSystem(send, options) {
       ruleset: room.ruleset,
       round: st.round,
       maxRounds: st.maxRounds,
+      ruleset: st.ruleset,
       seat: seat,
       isOwner: room.ownerId === socketId,
       players: playersPayload(room),
@@ -313,7 +314,7 @@ function createRoomSystem(send, options) {
       };
     });
     if (room.autoTimer) { clearTimeout(room.autoTimer); room.autoTimer = null; }
-    room.state = Engine.createGame({ mode: "online", ruleset: room.ruleset, players: players });
+    room.state = Engine.createGame({ mode: "online", players: players, ruleset: room.ruleset });
     room.initialPlayers = clonePlayers(room.state.players);
     room.snapshots = [];
     room.started = true;
@@ -407,6 +408,7 @@ function createRoomSystem(send, options) {
         spectatorPause: false,
         modifyHp: true,
         modifySkill: true,
+        ruleset: message.ruleset === "melee" ? "melee" : "standard",
         adminSeats: new Set(),
         socketIds: new Set([socketId]),
         slots: [
