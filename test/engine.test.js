@@ -227,7 +227,7 @@ test("自爆：防御不能挡相邻伤害", function () {
  * 刀与假不死
  * ------------------------------------------------------------------ */
 
-test("刀：致命伤延迟到自爆轮，但仍会沉默后续火球", function () {
+test("刀：致命伤立即确认，后续火球被沉默", function () {
   const s = makeGame([{ zan: 1 }, { hp: 2, zan: 2 }]);
   play(s, [act("dao", "p2"), act("fireball", "p1")]);
 
@@ -236,16 +236,16 @@ test("刀：致命伤延迟到自爆轮，但仍会沉默后续火球", function
   assert.equal(s.winner, "p1");
 });
 
-test("刀：被刀砍倒的人仍能完成自爆", function () {
+test("刀：被刀砍倒的人不能继续自爆", function () {
   const s = makeGame([{ zan: 1 }, { hp: 2 }]);
   play(s, [act("dao", "p2"), act("selfdestruct")]);
 
   assert.equal(p(s, "p2").alive, false);
-  assert.equal(p(s, "p1").hp, 3);
+  assert.equal(p(s, "p1").hp, 6);
   assert.equal(s.winner, "p1");
 });
 
-test("刀：被刀砍倒的人仍能吸走别人的自爆", function () {
+test("刀：被刀砍倒的人不能继续吸走自爆", function () {
   const s = makeGame([{ zan: 1 }, { hp: 2 }, {}, {}]);
   play(s, [
     act("dao", "p2"),
@@ -255,9 +255,9 @@ test("刀：被刀砍倒的人仍能吸走别人的自爆", function () {
   ]);
 
   assert.equal(p(s, "p2").alive, false, "P2 最终因刀伤倒下");
-  assert.equal(p(s, "p3").alive, true, "P3 的自爆被吸走");
-  assert.equal(p(s, "p3").hp, 3, "P2 的自爆波及 P3");
-  assert.equal(p(s, "p1").hp, 3, "P2 的自爆波及 P1");
+  assert.equal(p(s, "p3").alive, false, "P3 仍完成自爆");
+  assert.equal(p(s, "p4").hp, 3, "P3 的自爆波及相邻的 P4");
+  assert.equal(p(s, "p1").hp, 6, "P2 已死，不能再吸走自爆");
 });
 
 /* ------------------------------------------------------------------ *
@@ -396,4 +396,70 @@ test("无行动：不产生任何效果", function () {
   assert.equal(p(s, "p2").hp, 6);
   assert.equal(p(s, "p1").zan, 0);
   assert.equal(p(s, "p2").zan, 0);
+});
+
+test("技术性爆炸：自身最先出局，不伤害邻位", function () {
+  const s = makeGame([{ flaw: 1 }, {}, {}]);
+  play(s, [
+    act("technicalExplosion"),
+    act("zan"),
+    act("noop")
+  ]);
+
+  assert.equal(p(s, "p1").alive, false);
+  assert.equal(p(s, "p1").hp, 0);
+  assert.equal(p(s, "p1").deathTier, -1);
+  assert.equal(p(s, "p2").alive, true);
+  assert.equal(p(s, "p2").hp, 6);
+  assert.equal(p(s, "p3").alive, true);
+  assert.equal(s.history[0].actions[0].type, "technicalExplosion");
+  assert.ok(s.history[0].log.some(function (line) {
+    return line.text.indexOf("技术性爆炸") >= 0;
+  }));
+});
+
+test("技术性爆炸：双人局触发后由另一名玩家获胜", function () {
+  const s = makeGame([{}, {}]);
+  play(s, [act("technicalExplosion"), act("noop")]);
+  assert.equal(s.phase, "gameover");
+  assert.equal(s.winner, "p2");
+});
+
+test("技术性爆炸：单体技能指向已阵亡玩家时触发", function () {
+  const s = makeGame([{}, {}, {}]);
+  const dead = p(s, "p3");
+  dead.alive = false;
+  dead.hp = 0;
+  dead.deathRound = 0;
+  dead.deathTier = 0;
+
+  play(s, [act("dian", "p3"), act("noop"), act("noop")]);
+
+  assert.equal(p(s, "p1").alive, false);
+  assert.equal(p(s, "p1").deathTier, -1);
+  assert.equal(p(s, "p2").alive, true);
+  assert.equal(s.history[0].actions[0].type, "technicalExplosion");
+  assert.ok(s.history[0].log.some(function (line) {
+    return line.text.indexOf("已阵亡的 P3") >= 0;
+  }));
+});
+
+test("购拳、蓄力、出拳：完整生命周期与每局一次限制", function () {
+  const s = makeGame([{ zan: 1 }, { hp: 18 }]);
+
+  play(s, [act("buyFist"), act("noop")]);
+  assert.equal(p(s, "p1").hasFist, true);
+  assert.equal(p(s, "p1").fistsReceived, 1);
+  assert.equal(p(s, "p1").zan, 0);
+
+  next(s);
+  assert.equal(Engine.getLegalActions(s, "p1").some(function (o) { return o.type === "buyFist"; }), false);
+  play(s, [act("chargeFist"), act("noop")]);
+  assert.equal(p(s, "p1").chargedRound, 2);
+  assert.equal(p(s, "p1").hasFist, true);
+
+  next(s);
+  play(s, [act("punch", "p2"), act("noop")]);
+  assert.equal(p(s, "p1").hasFist, false);
+  assert.equal(p(s, "p2").alive, false);
 });

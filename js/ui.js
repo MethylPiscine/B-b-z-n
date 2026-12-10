@@ -19,7 +19,7 @@
   const els = {
     startScreen: $("#startScreen"),
     gameScreen: $("#gameScreen"),
-    roundNum: $("#roundNum"),
+    gameRoundHeading: $("#gameRoundHeading"),
     phasePill: $("#phasePill"),
     arena: $("#arena"),
     logList: $("#logList"),
@@ -58,9 +58,9 @@
   };
 
   const MODE_CONFIG = {
-    ai: { players: [{ name: "你" }, { name: "电脑" }], aiSeats: [1], maxRounds: 60 },
+    ai: { players: [{ name: "你" }, { name: "电脑" }], aiSeats: [1], maxRounds: Engine.MAX_ROUNDS },
     hotseat: { players: [{ name: "玩家 1" }, { name: "玩家 2" }], aiSeats: [], maxRounds: null },
-    ai3: { players: [{ name: "你" }, { name: "电脑A", personality: "selfish" }, { name: "电脑B", personality: "collective" }], aiSeats: [1, 2], maxRounds: 60 },
+    ai3: { players: [{ name: "你" }, { name: "电脑A", personality: "selfish" }, { name: "电脑B", personality: "collective" }], aiSeats: [1, 2], maxRounds: Engine.MAX_ROUNDS },
     hotseat3: { players: [{ name: "玩家 1" }, { name: "玩家 2" }, { name: "玩家 3" }], aiSeats: [], maxRounds: null },
     hotseat4: { players: [{ name: "玩家 1" }, { name: "玩家 2" }, { name: "玩家 3" }, { name: "玩家 4" }], aiSeats: [], maxRounds: null }
   };
@@ -115,7 +115,11 @@
     selfdestruct: "💁",
     haixiao: "🌊",
     nuke: "🚀",
-    chui: "🔨"
+    chui: "🔨",
+    taunt: "🙌",
+    buyFist: "👊",
+    chargeFist: "💪",
+    punch: "👊"
   };
 
   function skillNameHtml(type, name) {
@@ -215,6 +219,7 @@
     game = Engine.createGame({
       mode: nextMode,
       players: players,
+      ruleset: window.BoBoZanBoard ? BoBoZanBoard.getSettings().ruleset : "standard",
       maxRounds: config.maxRounds
     });
     replayInitial = game.players.map(function (p) { return Object.assign({}, p); });
@@ -289,7 +294,7 @@
 
   function renderAll() {
     if (!game) return;
-    els.roundNum.textContent = game.round;
+    els.gameRoundHeading.textContent = "第 " + game.round + " 回合";
     els.phasePill.textContent = phaseText();
     renderArena();
     renderLog();
@@ -368,9 +373,12 @@
 
   function renderCircleArena() {
     const p = game.players[chooser];
-    let centerMode = "选择技能：点击卡牌或按字母键";
+    let centerMode = "选择技能：点击卡牌或同时按Shift和字母键";
     let centerHint = "Esc 取消 / Enter 确认";
-    if (selectedOption && selectedOption.needsTarget) {
+    if (selectedOption && selectedOption.disabled) {
+      centerMode = "技术性爆炸警戒";
+      centerHint = "Enter 确认，立刻出局 / Esc 取消";
+    } else if (selectedOption && selectedOption.needsTarget) {
       centerMode = "选择目标：点击头像或按数字键";
       centerHint = "已选「" + skillNameText(selectedOption.type, selectedOption.name) + "」 · Esc 取消";
     }
@@ -379,10 +387,11 @@
     BoBoZanBoard.render(els.arena, game.players, {
       mySeat: chooser,
       activeSeat: chooser,
+      round: game.round,
       selectedTarget: selectedTarget,
       selectedTargets: selectedTargets,
       adminSeats: [],
-      centerTitle: "第 " + game.round + " 回合",
+      centerTitle: "",
       centerMode: centerMode,
       centerHint: centerHint,
       history: arenaHistory,
@@ -398,6 +407,7 @@
           els.choiceHint.textContent = "先选择一个需要目标的技能，再点击头像。";
           return;
         }
+        if (selectedOption.needsTwoTargets && !target.alive) return;
         if (selectedOption.needsTwoTargets) {
           const idx = selectedTargets.indexOf(target.id);
           if (idx >= 0) selectedTargets.splice(idx, 1);
@@ -612,6 +622,10 @@
     add("absorb");
     add("selfdestruct");
     add("noop");
+    add("buyFist");
+    add("chargeFist");
+    add("punch");
+    add("taunt");
 
     return list.sort(function (a, b) { return a.order - b.order; });
   }
@@ -620,8 +634,24 @@
     return opt ? opt.type + (opt.dual ? ":dual" : "") : "";
   }
 
+  function deadTargetSelected(p) {
+    if (!selectedOption || selectedOption.disabled || selectedOption.needsTwoTargets ||
+      !selectedOption.needsTarget || !selectedTarget) return false;
+    const target = game && Engine.getPlayer(game, selectedTarget);
+    return !!target && target.id !== p.id && !target.alive;
+  }
+
+  function technicalSelection(p) {
+    return !!selectedOption && (selectedOption.disabled || deadTargetSelected(p));
+  }
+
   function renderChoice() {
     if (!game) return;
+    const choicePanel = els.actionGrid.closest(".choice-panel");
+    els.selectedLine.classList.remove("is-warning");
+    els.confirmBtn.classList.remove("is-technical");
+    els.confirmBtn.textContent = "确认出招";
+    if (choicePanel) choicePanel.classList.remove("is-danger");
 
     if (game.phase !== "choosing") {
       els.choiceTitle.textContent = game.phase === "gameover" ? "对局结束" : "等待下一回合";
@@ -666,7 +696,7 @@
 
     if (selectedOption && !legal.some(function (opt) {
       return optionKey(opt) === optionKey(selectedOption);
-    })) {
+    }) && !selectedOption.disabled) {
       clearSelection();
     }
 
@@ -690,15 +720,20 @@
       const cardBox = row.querySelector(".action-row-cards");
       rows[g.key].forEach(function (opt) {
         const btn = document.createElement("button");
+        const selected = optionKey(selectedOption) === optionKey(opt);
         btn.type = "button";
         btn.className = "action-card cat-" + opt.category +
-          (optionKey(selectedOption) === optionKey(opt) ? " is-selected" : "");
+          (selected ? " is-selected" : "");
         btn.disabled = opt.disabled;
+        btn.dataset.actionType = opt.type;
+        btn.dataset.actionName = opt.name;
+        btn.setAttribute("aria-label", opt.name + "，快捷键 Shift+" +
+          ((window.BoBoZanHotkeys && window.BoBoZanHotkeys.keyFor(opt.type, opt.dual)) || ""));
         if (opt.disabled) btn.title = "攒不足或当前不可用";
         btn.innerHTML =
           '<span class="action-top">' +
             '<span class="action-name"><span class="action-key">' +
-              escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.keyFor(opt.type, opt.dual)) || "") +
+              escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.shortcutFor(opt.type, opt.dual)) || "") +
               "</span>" + skillNameHtml(opt.type, opt.name) + "</span>" +
             '<span class="action-cost">' + (opt.cost === 0 ? "免费" : opt.cost + " 攒") + "</span>" +
           "</span>" +
@@ -708,6 +743,9 @@
           if (opt.disabled) return;
           selectOption(opt, p);
         });
+        if (window.BoBoZanSkillTooltip) {
+          window.BoBoZanSkillTooltip.attach(btn, opt);
+        }
         cardBox.appendChild(btn);
       });
       els.actionGrid.appendChild(row);
@@ -715,8 +753,25 @@
 
     renderTargetArea(p);
 
+    const technicalExplosion = technicalSelection(p);
     if (!selectedOption) {
       els.selectedLine.textContent = "尚未选择操作";
+    } else if (technicalExplosion && selectedOption.disabled) {
+      els.choiceHint.textContent = "⚠ 已选择不可用技能。再按 Enter 或点击右侧按钮将触发技术性爆炸并立即出局。";
+      els.selectedLine.textContent = "⚠ 技术性爆炸：原技能「" +
+        skillNameText(selectedOption.type, selectedOption.name) + "」不可用，确认后立即出局";
+      els.selectedLine.classList.add("is-warning");
+      els.confirmBtn.classList.add("is-technical");
+      els.confirmBtn.textContent = "技术性爆炸";
+      if (choicePanel) choicePanel.classList.add("is-danger");
+    } else if (technicalExplosion) {
+      els.choiceHint.textContent = "⚠ 单体技能指向了已阵亡玩家。再按 Enter 或点击右侧按钮将触发技术性爆炸。";
+      els.selectedLine.textContent = "⚠ 技术性爆炸：目标「" + playerName(selectedTarget) +
+        "」已阵亡，确认后立即出局";
+      els.selectedLine.classList.add("is-warning");
+      els.confirmBtn.classList.add("is-technical");
+      els.confirmBtn.textContent = "技术性爆炸";
+      if (choicePanel) choicePanel.classList.add("is-danger");
     } else {
       let line = "已选：" + skillNameText(selectedOption.type, selectedOption.name) +
         (selectedOption.cost === 0 ? " · 免费" : " · " + selectedOption.cost + " 攒");
@@ -730,7 +785,8 @@
       els.selectedLine.textContent = line;
     }
 
-    const targetReady = !selectedOption ? false
+    const targetReady = technicalExplosion ? true
+      : !selectedOption ? false
       : selectedOption.needsTwoTargets ? selectedTargets.length === 2
       : selectedOption.needsTarget ? !!selectedTarget
       : true;
@@ -738,14 +794,14 @@
   }
 
   function renderTargetArea(p) {
-    if (!selectedOption || !selectedOption.needsTarget) {
+    if (!selectedOption || selectedOption.disabled || !selectedOption.needsTarget) {
       els.targetArea.hidden = true;
       return;
     }
 
-    const others = game.players.filter(function (x) {
-      return x.alive && x.id !== p.id;
-    });
+    const others = selectedOption.needsTwoTargets
+      ? game.players.filter(function (x) { return x.alive && x.id !== p.id; })
+      : game.players.filter(function (x) { return x.id !== p.id; });
     if (!others.length) {
       els.targetArea.hidden = true;
       return;
@@ -764,7 +820,13 @@
           const isSelected = multi
             ? selectedTargets.indexOf(t.id) >= 0
             : selectedTarget === t.id;
-          return '<button type="button" class="target-btn' + (isSelected ? " is-selected" : "") + '" data-target="' + escapeHtml(t.id) + '"><span class="target-key">' + (others.indexOf(t) + 1) + "</span>" + escapeHtml(t.name) + "</button>";
+          const fixedNumber = game.players.indexOf(t) + 1;
+          const targetKey = multi ? String(fixedNumber) : "⇧" + fixedNumber;
+          return '<button type="button" class="target-btn' + (isSelected ? " is-selected" : "") +
+            (t.alive ? "" : " is-dead") + '" data-target="' + escapeHtml(t.id) + '"' +
+            (t.alive ? "" : " disabled") +
+            '><span class="target-key">' + targetKey + "</span>" + escapeHtml(t.name) +
+            (t.alive ? "" : '<small>已阵亡</small>') + "</button>";
         }).join("") +
       "</div>";
 
@@ -794,11 +856,14 @@
     selectedTarget = null;
     selectedTargets = [];
 
-    const others = game.players.filter(function (x) {
-      return x.alive && x.id !== p.id;
-    });
+    const others = opt.needsTwoTargets
+      ? game.players.filter(function (x) { return x.alive && x.id !== p.id; })
+      : game.players.filter(function (x) { return x.id !== p.id; });
 
-    if (opt.needsTwoTargets) {
+    if (opt.disabled) {
+      selectedTarget = null;
+      selectedTargets = [];
+    } else if (opt.needsTwoTargets) {
       selectedTargets = others.slice(0, 2).map(function (x) { return x.id; });
     } else if (opt.needsTarget) {
       selectedTarget = others.length === 1 ? others[0].id : null;
@@ -814,13 +879,18 @@
     const p = game.players[chooser];
     if (!p || !p.alive) return;
 
-    if (selectedOption.needsTwoTargets && selectedTargets.length !== 2) return;
-    if (selectedOption.needsTarget && !selectedTarget) return;
+    if (!selectedOption.disabled) {
+      if (selectedOption.needsTwoTargets && selectedTargets.length !== 2) return;
+      if (selectedOption.needsTarget && !selectedTarget) return;
+    }
 
-    const action = { type: selectedOption.type };
-    if (selectedOption.needsTwoTargets) {
+    const technicalExplosion = technicalSelection(p);
+    const action = technicalExplosion
+      ? { type: "technicalExplosion" }
+      : { type: selectedOption.type };
+    if (!technicalExplosion && selectedOption.needsTwoTargets) {
       action.targets = selectedTargets.slice();
-    } else if (selectedOption.needsTarget) {
+    } else if (!technicalExplosion && selectedOption.needsTarget) {
       action.target = selectedTarget;
     }
 
@@ -1308,6 +1378,8 @@
   function handleHotkey(event) {
     const tag = (event.target && event.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const settingsOverlay = document.querySelector("#settingsOverlay");
+    if (settingsOverlay && !settingsOverlay.hidden) return;
     if (!game || game.phase !== "choosing" || busy) return;
 
     const p = game.players[chooser];
@@ -1330,7 +1402,8 @@
     const hotkeys = window.BoBoZanHotkeys;
     if (hotkeys) {
       const opt = hotkeys.actionByKey(displayedOptions, event.key,
-        selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "");
+        selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "",
+        event);
       if (opt) {
         event.preventDefault();
         selectOption(opt, p);
@@ -1338,15 +1411,16 @@
       }
     }
 
-    if (!selectedOption || !selectedOption.needsTarget) return;
-    const num = Number(event.key);
+    if (!selectedOption || selectedOption.disabled || !selectedOption.needsTarget) return;
+    const others = selectedOption.needsTwoTargets
+      ? game.players.filter(function (x) { return x.alive && x.id !== p.id; })
+      : game.players.filter(function (x) { return x.id !== p.id; });
+    const num = hotkeys.targetIndexFromEvent(event);
     if (!(num >= 1 && num <= 9)) return;
-
-    const others = game.players.filter(function (x) {
-      return x.alive && x.id !== p.id;
-    });
-    const target = others[num - 1];
-    if (!target) return;
+    if (!selectedOption.needsTwoTargets && others.length > 1 && !event.shiftKey) return;
+    const target = game.players[num - 1];
+    if (!target || target.id === p.id) return;
+    if (selectedOption.needsTwoTargets && !target.alive) return;
 
     event.preventDefault();
     if (selectedOption.needsTwoTargets) {
@@ -1367,26 +1441,6 @@
    * 事件绑定
    * ------------------------------------------------------------------ */
 
-  function initSettings() {
-    if (!window.BoBoZanBoard) return;
-    const settings = BoBoZanBoard.getSettings();
-    document.querySelectorAll("#settingsCard .setting-option").forEach(function (btn) {
-      const row = btn.closest(".setting-row");
-      const key = row ? row.getAttribute("data-setting") : null;
-      if (!key) return;
-      btn.classList.toggle("is-active", settings[key] === btn.getAttribute("data-value"));
-      btn.addEventListener("click", function () {
-        const patch = {};
-        patch[key] = btn.getAttribute("data-value");
-        BoBoZanBoard.saveSettings(patch);
-        row.querySelectorAll(".setting-option").forEach(function (b) {
-          b.classList.remove("is-active");
-        });
-        btn.classList.add("is-active");
-      });
-    });
-  }
-
   function decorateStaticSkillNames() {
     const typeByName = {};
     Object.keys(Engine.ACTIONS).forEach(function (type) {
@@ -1401,8 +1455,10 @@
 
   function init() {
     document.addEventListener("keydown", handleHotkey);
-    initSettings();
     decorateStaticSkillNames();
+    document.addEventListener("bobozan:settingschange", function () {
+      if (game) renderAll();
+    });
 
     document.querySelectorAll(".mode-card[data-mode]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -1447,6 +1503,7 @@
         app: "波波攒",
         version: "ver26.11.08",
         mode: mode + "（单机）",
+        ruleset: game.ruleset,
         savedAt: now.toISOString(),
         round: game.round,
         phase: game.phase,

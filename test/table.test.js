@@ -61,3 +61,26 @@ test("策略表：合法动作数量不匹配时拒绝使用", function () {
   }]);
   assert.equal(Table.choose(state, "p1"), null);
 });
+
+test("策略表：提高温度会抬高低概率招式", function () {
+  const state = twoPlayerState();
+  const legal = Engine.getLegalActions(state, "p1");
+  const avg = legal.map(function (_, index) {
+    if (index === 0) return 9;
+    if (index === 1) return 1;
+    return 0;
+  });
+  Table.loadEntries([{
+    key: [6, 0, 0, 0, 0, 6, 0, 0, 0, 0],
+    avg: avg
+  }]);
+
+  Table.setTemperature(1);
+  const cold = Table.choose(state, "p1", function () { return 0.8; });
+  assert.equal(cold.type, legal[0].type);
+
+  Table.setTemperature(3);
+  const hot = Table.choose(state, "p1", function () { return 0.8; });
+  assert.equal(hot.type, legal[1].type);
+  Table.setTemperature(1);
+});

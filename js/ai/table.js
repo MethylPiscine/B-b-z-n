@@ -25,6 +25,7 @@
   let ready = false;
   let loading = false;
   let explicit = false;
+  let temperature = 1;
 
   function keyOf(state, aiId) {
     const me = Engine.getPlayer(state, aiId);
@@ -103,16 +104,24 @@
     const probs = table.get(keyOf(state, aiId));
     if (!probs || probs.length !== options.length) return null;
 
+    const weights = probs.map(function (weight) {
+      return Math.pow(Math.max(0, Number(weight) || 0), 1 / temperature);
+    });
     let total = 0;
-    for (let i = 0; i < probs.length; i++) total += Math.max(0, probs[i]);
+    for (let i = 0; i < weights.length; i++) total += weights[i];
     if (total <= 0) return null;
     let roll = (rng || Math.random)() * total;
     let idx = probs.length - 1;
     for (let i = 0; i < probs.length; i++) {
-      roll -= Math.max(0, probs[i]);
+      roll -= weights[i];
       if (roll <= 0) { idx = i; break; }
     }
     return toAction(options[idx], state, aiId);
+  }
+
+  function setTemperature(value) {
+    temperature = Math.max(1, Math.min(3, Number(value) || 1));
+    return temperature;
   }
 
   function best(state, aiId) {
@@ -151,6 +160,8 @@
     keyOf: keyOf,
     choose: choose,
     best: best,
+    setTemperature: setTemperature,
+    getTemperature: function () { return temperature; },
     isReady: function () { return ready; },
     size: function () { return table.size; }
   };
