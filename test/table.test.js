@@ -10,6 +10,57 @@ function twoPlayerState() {
   return Engine.createGame({ players: [{ name: "A" }, { name: "B" }] });
 }
 
+test("出招温度只调整查表采样，保留原始概率与零概率动作", () => {
+  const table = Table.createTable();
+  const state = twoPlayerState();
+  const avg = Engine.getLegalActions(state, "p1").map(o =>
+    o.type === "zan" ? 0.9 : o.type === "dian" ? 0.1 : 0);
+  table.importEntries({ ...table.metadata("standard"), entries: [{ key: table.stateKey(state, 0), avg }] });
+  const pick = roll => table.choose(state, "p1", () => roll).type;
+  assert.equal(pick(0.8), "zan");
+  table.setTemperature(2);
+  assert.equal(pick(0.749), "zan");
+  assert.equal(pick(0.751), "dian");
+  table.setTemperature(3);
+  assert.equal(pick(0.7), "dian");
+  for (const t of [0.9, 3.1, NaN]) assert.throws(() => table.setTemperature(t), RangeError);
+  table.setTemperature(1);
+  assert.equal(pick(0.8), "zan");
+  assert.equal(table.lookup(state, "p1").probs[0], 0.9);
+});
+
+test("大表分块导入：跨块读取，末尾损坏或跨块重复时保留已选表", async () => {
+  const table = Table.createTable();
+  const state = twoPlayerState();
+  const key = table.stateKey(state, 0);
+  const avg = Engine.getLegalActions(state, "p1").map(o => Number(o.type === "dian"));
+  const row = JSON.stringify({ key, avg });
+  const prefix = JSON.stringify(table.metadata("standard")).slice(0, -1) + ',"entries":[';
+  const padding = " ".repeat(1024 * 1024);
+  const next = JSON.stringify({ key: [5, ...key.slice(1)], avg });
+  const file = new Blob([prefix, row, ",", padding, next, "]}"]);
+  assert.equal(await table.importFile(file, "standard"), 2);
+  await assert.rejects(table.importFile(file, "melee"), /模式/);
+  for (const tail of [row + "]}", next + ",]}", next + "]", next + "]}x"]) {
+    await assert.rejects(table.importFile(new Blob([prefix, row, ",", padding, tail]), "standard"));
+    assert.equal(table.size(), 2);
+    assert.equal(table.choose(state, "p1").type, "dian");
+  }
+});
+
+test("自选策略表整表验证失败时保留上次成功导入的策略", function () {
+  const state = twoPlayerState();
+  const key = Table.keyOf(state, "p1").split(",").map(Number);
+  const avg = Engine.getLegalActions(state, "p1").map(a => Number(a.type === "dian"));
+  const entry = { key, avg };
+  assert.equal(Table.importEntries([entry]), 1);
+  for (const invalid of [[], {}, [null], [entry, entry], [{key, avg:[1]}],
+    [{key, avg:avg.map(() => 0)}], [{key, avg:avg.map(() => -1)}]]) {
+    assert.throws(() => Table.importEntries(invalid));
+    assert.equal(Table.choose(state, "p1", () => 0).type, "dian");
+  }
+});
+
 test("策略表：按状态键命中并返回带目标的操作", function () {
   const state = twoPlayerState();
   const legal = Engine.getLegalActions(state, "p1");

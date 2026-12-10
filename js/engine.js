@@ -175,7 +175,6 @@
 
   const MELEE_ACTIONS = new Set(["zan", "dian", "dao", "buyFist", "chargeFist", "punch", "defense", "gaofang", "wave", "absorb", "selfdestruct"]);
   function allowedInRuleset(ruleset, type) {
-    if (type === "technicalExplosion") return true;
     return ruleset !== "melee" || MELEE_ACTIONS.has(type);
   }
 
@@ -383,10 +382,6 @@
     if (!p || !p.alive) return fallback;
     if (!raw || !ACTIONS[raw.type] || !allowedInRuleset(state.ruleset, raw.type) || !fistReady(state, p, raw.type)) return fallback;
 
-    if (raw.type === "technicalExplosion") {
-      return { type: "technicalExplosion", cost: 0, target: null, targets: null, dual: false };
-    }
-
     if (p.flaw > 0 && raw.type !== "selfdestruct" && raw.type !== "noop") {
       log.push({
         tier: "declare", kind: "warn",
@@ -579,16 +574,6 @@
       const p = state.players[i];
       const a = actions[i];
       if (!p.alive) continue;
-
-      if (a.type === "technicalExplosion") {
-        markDead(state, p, -1);
-        log.push({
-          tier: "technicalExplosion", kind: "death",
-          text: p.name + " 触发了技术性爆炸，立刻出局！",
-          playerId: p.id
-        });
-        continue;
-      }
 
       if (a.type === "chargeFist") p.chargedRound = state.round;
       if (a.type === "punch") p.hasFist = false;

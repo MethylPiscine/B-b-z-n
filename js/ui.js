@@ -14,6 +14,52 @@
   // 2 人局优先使用训练策略表；表未加载/状态未覆盖时自动回退到原 AI。
   AI.setLevel("table");
 
+  const cfrFile = document.getElementById("cfrFile");
+  const cfrStatus = document.getElementById("cfrStatus");
+  const rulesetSelect = document.getElementById("ruleset");
+  const selectedTables = new Map();
+  const temperature = document.getElementById("cfrTemperature");
+  function applyTemperature() {
+    AI.strategies.table.setTemperature(temperature.valueAsNumber);
+    document.getElementById("cfrTempValue").value = temperature.valueAsNumber.toFixed(1);
+  }
+  temperature.addEventListener("input", applyTemperature);
+  applyTemperature();
+  rulesetSelect.addEventListener("change", function () {
+    cfrStatus.textContent = "当前使用" + (selectedTables.get(rulesetSelect.value) || "默认策略");
+  });
+  let selection = 0;
+  cfrFile.addEventListener("change", async function () {
+    const file = cfrFile.files[0];
+    if (!file) return;
+    cfrFile.value = "";
+    const current = ++selection;
+    const play = document.querySelector('[data-mode="ai"]');
+    play.disabled = true;
+    rulesetSelect.disabled = true;
+    cfrStatus.textContent = "正在校验 " + file.name + "…";
+    try {
+      if (!/\.json$/i.test(file.name)) throw new Error("请选择 .json 文件");
+      const count = await AI.strategies.table.importFile(file, rulesetSelect.value, fraction => {
+        if (current !== selection) throw new Error("已切换文件");
+        cfrStatus.textContent = "正在校验 " + file.name + " · " + Math.floor(100 * fraction) + "%";
+      });
+      const selectedTable = file.name + "（" + count.toLocaleString() + " 条状态）";
+      selectedTables.set(rulesetSelect.value, selectedTable);
+      cfrStatus.textContent = "已启用 " + selectedTable;
+    } catch (error) {
+      if (current === selection) {
+        cfrStatus.textContent = "文件已拒绝：格式错误或读取失败，" +
+          error.message + "。当前使用" + (selectedTables.get(rulesetSelect.value) || "默认策略") + "。";
+      }
+    } finally {
+      if (current === selection) {
+        play.disabled = false;
+        rulesetSelect.disabled = false;
+      }
+    }
+  });
+
   const $ = function (selector) { return document.querySelector(selector); };
 
   const els = {
@@ -106,6 +152,7 @@
     wave: "🙏",
     xiwang: "🙏",
     absorb: "🫳",
+    buyFist: "👊", chargeFist: "💪", punch: "👊", taunt: "🙌",
     qiang: "👉",
     reflect: "🤷",
     dao: "👋",
@@ -460,6 +507,7 @@
       const chips = [];
       if (!p.alive) chips.push('<span class="status-chip status-dead">已倒下</span>');
       if (p.infinity) chips.push('<span class="status-chip status-inf">无限攒</span>');
+      if (p.fistsReceived) chips.push('<span class="status-chip">' + (p.hasFist ? "👊 持拳" : "已用拳") + "</span>");
       if (p.flaw > 0) chips.push('<span class="status-chip status-flaw">破绽 ×' + p.flaw + "</span>");
       if (p.pendingFlaw > 0) chips.push('<span class="status-chip status-flaw-pending">破绽待生效 ×' + p.pendingFlaw + "</span>");
       if (p.defense) chips.push('<span class="status-chip status-defense">' + skillNameHtml(p.defense, Engine.ACTIONS[p.defense].name) + "</span>");
@@ -572,6 +620,7 @@
       if (!def) return;
       if (extra.dual && game.players.length < 3) return;
       if (extra.dual && others.length < 2) return;
+      if (!Engine.allowedInRuleset(game.ruleset, type)) return;
       if (type === "zanInf" && p.infinity) return;
 
       const key = type + (extra.dual ? ":dual" : "");
@@ -606,6 +655,7 @@
     add("dao");
     add("qiang");
     add("qiang", { dual: true, needTwoTargets: true, cost: 2 });
+    add("buyFist"); add("chargeFist"); add("punch"); add("taunt");
     add("fireball");
     add("haixiao");
     add("chui");
@@ -1343,7 +1393,7 @@
 
     if (!winner) {
       els.endTitle.textContent = "并列";
-      els.endSub.textContent = "无人独占胜出（同时倒下，或达到回合上限且名次并列）。";
+      els.endSub.textContent = game.players.some(p => p.alive) ? "达到回合上限，存活玩家先比较血量，血量相同再比较攒数，两项相同则并列。" : "最后的玩家同时倒下。";
     } else if (game.players.length > 2) {
       els.endTitle.textContent = winner.name + " 获胜";
       els.endSub.textContent = "后倒下的人更接近胜利。";

@@ -153,7 +153,8 @@
 
   function statusHtml(p) {
     const chips = [];
-    if (p.flaw > 0) chips.push('<span class="mini-status flaw">破绽×' + p.flaw + "</span>");
+    if (p.fistsReceived) chips.push('<span class="status-chip">' + (p.hasFist ? "👊 持拳" : "已用拳") + "</span>");
+      if (p.flaw > 0) chips.push('<span class="mini-status flaw">破绽×' + p.flaw + "</span>");
     if (p.pendingFlaw > 0) chips.push('<span class="mini-status flaw-next">破绽待生效×' + p.pendingFlaw + "</span>");
     if (p.infinity) chips.push('<span class="mini-status inf">无限攒</span>');
     if (p.defense) chips.push('<span class="mini-status def">防御</span>');

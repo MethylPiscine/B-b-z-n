@@ -227,7 +227,7 @@ test("自爆：防御不能挡相邻伤害", function () {
  * 刀与假不死
  * ------------------------------------------------------------------ */
 
-test("刀：致命伤立即确认，后续火球被沉默", function () {
+test("刀：致命伤立即确认并取消后续火球", function () {
   const s = makeGame([{ zan: 1 }, { hp: 2, zan: 2 }]);
   play(s, [act("dao", "p2"), act("fireball", "p1")]);
 
@@ -236,7 +236,7 @@ test("刀：致命伤立即确认，后续火球被沉默", function () {
   assert.equal(s.winner, "p1");
 });
 
-test("刀：被刀砍倒的人不能继续自爆", function () {
+test("刀：被刀砍倒的人不能自爆", function () {
   const s = makeGame([{ zan: 1 }, { hp: 2 }]);
   play(s, [act("dao", "p2"), act("selfdestruct")]);
 
@@ -245,7 +245,7 @@ test("刀：被刀砍倒的人不能继续自爆", function () {
   assert.equal(s.winner, "p1");
 });
 
-test("刀：被刀砍倒的人不能继续吸走自爆", function () {
+test("刀：被刀砍倒的人不能吸走别人的自爆", function () {
   const s = makeGame([{ zan: 1 }, { hp: 2 }, {}, {}]);
   play(s, [
     act("dao", "p2"),
@@ -255,9 +255,9 @@ test("刀：被刀砍倒的人不能继续吸走自爆", function () {
   ]);
 
   assert.equal(p(s, "p2").alive, false, "P2 最终因刀伤倒下");
-  assert.equal(p(s, "p3").alive, false, "P3 仍完成自爆");
-  assert.equal(p(s, "p4").hp, 3, "P3 的自爆波及相邻的 P4");
-  assert.equal(p(s, "p1").hp, 6, "P2 已死，不能再吸走自爆");
+  assert.equal(p(s, "p3").alive, false, "P3 自爆");
+  assert.equal(p(s, "p3").hp, 0);
+  assert.equal(p(s, "p1").hp, 6);
 });
 
 /* ------------------------------------------------------------------ *

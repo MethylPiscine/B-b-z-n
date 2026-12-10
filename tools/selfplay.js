@@ -34,7 +34,7 @@ let draws = 0;
 let totalRounds = 0;
 let capped = 0;
 
-const MAX_ROUNDS = 80;
+const MAX_ROUNDS = Engine.MAX_ROUNDS;
 
 for (let g = 0; g < games; g++) {
   const state = Engine.createGame({

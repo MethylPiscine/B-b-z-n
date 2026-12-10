@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createRoomSystem } = require("../js/server/rooms.js");
+const AI = require("../js/ai.js");
 const Names = require("../js/data/names.js");
 
 /* ------------------------------------------------------------------ *
@@ -32,6 +33,29 @@ function makeSystem(opts) {
 
 const owner = "s1";
 const p2 = "s2";
+
+test("联机肉搏：管理员改攒封顶，25 回合后同血量按攒决胜", t => {
+  const { sys, lastFor } = makeSystem();
+  t.after(() => sys._clearTimers());
+  sys.handle(owner, { type: "create", name: "房主", ruleset: "melee" });
+  sys.handle(owner, { type: "add_slot", slotType: "player" });
+  const { code } = lastFor(owner, "room_state");
+  sys.handle(p2, { type: "join", code, name: "玩家" });
+  sys.handle(owner, { type: "start" });
+  assert.equal(lastFor(p2, "game_started").maxRounds, 25);
+  sys.handle(owner, { type: "admin_mode", enabled: true });
+  sys.handle(owner, { type: "admin_set_zan", seat: 0, zan: 99 });
+  assert.equal(lastFor(p2, "round_state").players[0].zan, 6);
+  for (let round = 1; round <= 25; round++) {
+    for (const seat of [owner, p2]) {
+      sys.handle(seat, { type: "move", action: { type: "defense" } });
+    }
+  }
+  const result = lastFor(p2, "gameover");
+  assert.equal(result.history.length, 25);
+  assert.equal(result.winner, "p1");
+  assert.deepEqual(result.ranking.map(row => row.rank), [1, 2]);
+});
 
 test("房主建房 → 加机器/玩家位 → 玩家加入 → 开局", function () {
   const t = makeSystem();
@@ -695,9 +719,11 @@ test("随机种子：mulberry32 同种子可复现、不同种子不同", functi
  * 观看模式：所有真人阵亡后暂停，由观众推进（ver26.11.09）
  * ------------------------------------------------------------------ */
 
-test("观看模式：真人全灭但仍有观众时暂停 AI 对局，next_round 手动推进", function () {
+test("观看模式：真人全灭但仍有观众时暂停 AI 对局，next_round 手动推进", function (testContext) {
   const t = makeSystem();
   const sys = t.sys;
+  testContext.after(() => sys._clearTimers());
+  testContext.mock.method(AI, "choose", () => ({ type: "defense" }));
 
   sys.handle(owner, { type: "create", name: "房主" });
   sys.handle(owner, { type: "add_slot", slotType: "player" });
@@ -858,9 +884,11 @@ test("重连：round_state 与 gameover 都带 isOwner，结束时仍能识别�
   t.sys._clearTimers();
 });
 
-test("观看模式：房主可以强制结束本局", function () {
+test("观看模式：房主可以强制结束本局", function (testContext) {
   const t = makeSystem();
   const sys = t.sys;
+  testContext.after(() => sys._clearTimers());
+  testContext.mock.method(AI, "choose", () => ({ type: "defense" }));
 
   sys.handle(owner, { type: "create", name: "房主" });
   sys.handle(owner, { type: "add_slot", slotType: "player" });

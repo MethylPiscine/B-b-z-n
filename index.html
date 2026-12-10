@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -97,12 +97,50 @@
             </div>
             <div class="quick-item">
               <span class="quick-num">03</span>
-              <span><strong>速度决定先后</strong><small>例如对攻击， 按照刀 → 核弹 / 摄神 → 重锤 → 海啸 → 火球 → 枪 → 点 的顺序</small></span>
+              <span><strong>速度决定先后</strong><small>声明 → 刀 → 拳风 → 出拳 → 吸 → 自爆 → 核弹 → 摄神 → 重锤 → 海啸 → 火球 → 枪／嘲讽 → 点 → 资源</small></span>
+            </div>
+          </div>
+
+          <div class="settings-card" id="settingsCard">
+            <div class="settings-title">对战设置</div>
+            <div class="setting-row"><label for="ruleset">对局规则</label> <select id="ruleset"><option value="standard">标准模式</option><option value="melee">肉搏模式</option></select></div>
+            <div class="setting-row">
+              <label for="cfrFile">双人 AI 策略表</label>
+              <input type="file" id="cfrFile" accept=".json,application/json">
+            </div>
+            <p id="cfrStatus" role="status">可选择本地 CFR JSON，仅用于本页双人人机对战。</p>
+            <div class="setting-row">
+              <label for="cfrTemperature">出招温度</label>
+              <input id="cfrTemperature" type="range" min="1" max="3" step="0.1" value="1" aria-describedby="cfrTempHint">
+              <output id="cfrTempValue" for="cfrTemperature">1.0</output>
+              <small id="cfrTempHint">1.0 按原表出招，温度越高，低概率招式越常见。</small>
+            </div>
+            <div class="settings-title">页面设置 · MVP 0.4</div>
+            <div class="setting-row" data-setting="layout">
+              <span>页面布局</span>
+              <button class="setting-option" type="button" data-value="classic">经典</button>
+              <button class="setting-option" type="button" data-value="circle">圆形（新版）</button>
+            </div>
+            <div class="setting-row" data-setting="seatPalette">
+              <span>玩家配色</span>
+              <button class="setting-option" type="button" data-value="beijing">北京地铁</button>
+              <button class="setting-option" type="button" data-value="tianjin">天津地铁</button>
+            </div>
+            <div class="setting-row" data-setting="zanMode">
+              <span>攒显示</span>
+              <button class="setting-option" type="button" data-value="count">图标 + 数字</button>
+              <button class="setting-option" type="button" data-value="pips">一颗颗</button>
+            </div>
+            <div class="setting-row" data-setting="hpMode">
+              <span>HP 显示</span>
+              <button class="setting-option" type="button" data-value="hex">六边形（新版）</button>
+              <button class="setting-option" type="button" data-value="count">图标 + 数字</button>
+              <button class="setting-option" type="button" data-value="pips">一颗颗</button>
             </div>
           </div>
 
           <p class="start-note">
-            支持 2–4 人同屏混战与人机混战。AI 对局超过 60 回合，就会按“血量 > 攒”判定名次。
+            支持 2–4 人同屏混战与人机混战。高级攻击按“敌人数量”在群体 / 单体形式之间切换；第 25 回合结束后，按照剩余血量和攒的数量判定名次。
           </p>
         </div>
       </section>
@@ -258,7 +296,7 @@
             <tr><td>十攒</td><td>0</td><td>获得 10 个攒；下回合破绽。</td></tr>
             <tr><td>无限攒</td><td>0</td><td>获得无限攒（技能不再花攒）；之后 3 回合破绽。</td></tr>
             <tr><td>点</td><td>0</td><td>1 点伤害；被吸走时反噬吸的使用者 12 点。</td></tr>
-            <tr><td>刀</td><td>1</td><td>2 点伤害；致命伤立即确认，并取消目标后续行动。</td></tr>
+            <tr><td>刀</td><td>1</td><td>2 点伤害；速度最快。致命伤立即确认，并取消目标后续行动。</td></tr>
             <tr><td>购拳</td><td>1</td><td>整局只能获得一次拳。第二拳会导致获得者死亡。</td></tr>
             <tr><td>蓄力</td><td>0</td><td>持拳时蓄力；下一回合才能出拳。被吸会打断蓄力，但保留拳。</td></tr>
             <tr><td>出拳</td><td>0</td><td>消耗一拳造成 18 点伤害；高防、遁地和结界可挡，双方互相出拳会抵消。</td></tr>
@@ -283,7 +321,7 @@
 
         <h3>速度顺序</h3>
         <div class="speed-diagram">
-          <span>防御 / 自爆声明</span><b>→</b>
+          <span>防御 / 自爆 / 蓄力 / 出拳声明</span><b>→</b>
           <span>刀</span><b>→</b>
           <span>拳风</span><b>→</b>
           <span>出拳</span><b>→</b>
@@ -291,13 +329,11 @@
           <span>吸（改道）</span><b>→</b>
           <span>自爆</span><b>→</b>
           <span>核弹</span><b>→</b>
-          <span>摄神</span><b>→</b>
-          <span>重锤</span><b>→</b>
-          <span>海啸</span><b>→</b>
-          <span>火球</span><b>→</b>
+          <span>摄神 / 重锤</span><b>→</b>
+          <span>海啸 / 火球</span><b>→</b>
           <span>枪 / 嘲讽</span><b>→</b>
           <span>点</span><b>→</b>
-          <span>吸（攒）</span><b>→</b>
+          <span>购拳分配 / 吸（攒）</span><b>→</b>
           <span>攒</span>
         </div>
         <p class="rules-note">
@@ -342,7 +378,7 @@
         <ul class="rules-list">
           <li>破绽期间只能自爆或无行动；后置破绽从下一回合开始生效，可叠加。</li>
           <li>十攒 / 无限攒被吸走时，吸的人获得资源但不受破绽，破绽照常由原使用者承担。</li>
-          <li>刀造成的致命伤会立即确认；被刀砍倒的人不能继续完成吸或自爆。</li>
+          <li>刀造成致命伤后，刀轮结束即确认死亡，取消后续出拳、拳风、吸和自爆等行动，已扣资源不返还。</li>
           <li>自己被自爆、被攻击、被反噬都可能倒下；同一速度倒下的玩家视为平局。</li>
           <li>后倒下的人排名更高；最后只剩一人时，该玩家获胜。</li>
         </ul>
@@ -360,15 +396,16 @@
           <li>3 人以上时，自爆只影响左右相邻座位；双人局则只影响对手。</li>
           <li>3 人以上时，枪可以消耗 2 个攒同时打两个目标。</li>
           <li>海啸 / 重锤 / 摄神 / 核弹的“群体 / 单体”按本回合开始时你的存活敌人数自动切换。</li>
+          <li>标准模式最多持有 25 个攒，肉搏模式最多 6 个。</li>
           <li>每局最多进行 25 回合；达到上限后，存活玩家依次比较血量与攒数。</li>
         </ul>
 
         <h3>同速攻击抵消</h3>
         <ul class="rules-list">
-          <li><strong>刀是唯一不能相抵的技能</strong>：双方同速互刀时，两边都会受伤。</li>
-          <li>除刀以外，同一速度轮内两发单体攻击互相指向对方时，两发直接抵消，双方都不受伤。</li>
+          <li>双方互刀各受 2 点。双方互相出拳时，两拳抵消，双方都消耗一拳。</li>
+          <li>点对点、枪对枪、火球对火球、嘲讽对嘲讽，实际路径互攻时抵消。</li>
           <li>多人局中，多发同速群体攻击对彼此不产生效果，但仍会命中其他在场玩家。</li>
-          <li>双人局的所有攻击都是单体形式，所以双方同速互攻（刀除外）会直接抵消。</li>
+          <li>嘲讽与枪互攻时，枪手受到 2 点伤害；双枪逐发判断。</li>
           <li>只有双方都使用攻击且同速互指时才抵消；一方防御、吸、攒或使用其他操作时不触发。</li>
         </ul>
       </div>
