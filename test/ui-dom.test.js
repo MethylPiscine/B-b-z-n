@@ -59,7 +59,7 @@ function makeClient() {
   window.confirm = function () { return true; };
   window.alert = function () {};
 
-  ["js/engine.js", "js/board-circle.js", "js/hotkeys.js", "js/replay.js", "js/online.js"].forEach(function (file) {
+  ["js/engine.js", "js/board-circle.js", "js/settings-ui.js", "js/skill-tooltip.js", "js/hotkeys.js", "js/replay.js", "js/online.js"].forEach(function (file) {
     window.eval(read(file));
   });
 
@@ -126,6 +126,32 @@ function start(c, overrides) {
   c.socket.receive({ type: "game_started", players: [], maxRounds: 25 });
   c.socket.receive(roundState(overrides));
 }
+
+test("肉搏快捷键：Shift＋K 选自爆，Shift＋G 跳过已用拳后的购拳", async function (t) {
+  const c = makeClient();
+  t.after(() => c.dom.window.close());
+  await flush();
+  const state = roundState({ ruleset: "melee" });
+  state.players[0].zan = 6;
+  state.players[0].fistsReceived = 1;
+  start(c, state);
+  const press = (key, shiftKey = false) => c.document.body.dispatchEvent(
+    new c.window.KeyboardEvent("keydown", { key, shiftKey, bubbles: true })
+  );
+  const selected = () => c.document.querySelector("#onlineActionGrid .is-selected");
+  press("k");
+  press("G", true);
+  press("Q", true);
+  press("Enter");
+  assert.equal(selected(), null);
+  assert.ok(!c.sent.some(message => message.type === "move"));
+  press("K", true);
+  assert.match(selected().textContent, /自爆/);
+  press("G", true);
+  assert.match(selected().textContent, /自爆/);
+  press("Enter");
+  assert.equal(c.sent.find(message => message.type === "move").action.type, "selfdestruct");
+});
 
 function avatar(document, seat) {
   const cards = document.querySelectorAll("#onlineArena .player-card");

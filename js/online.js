@@ -464,6 +464,8 @@
   }
 
   function onGameover(msg) {
+    if (msg.ruleset) ruleset = msg.ruleset;
+    document.getElementById("gameRuleset").textContent = ruleset === "melee" ? "肉搏模式" : "标准模式";
     gameover = true;
     started = false;
     if (msg.isOwner !== undefined) isOwner = !!msg.isOwner;
@@ -963,6 +965,7 @@
     players.forEach(function (x, i) { roles[i] = x.role || roleOfSeat(i); });
 
     BoBoZanBoard.render(el.onlineArena, players, {
+      round: round,
       mySeat: controlSeat,
       activeSeat: controlSeat,
       selectedTarget: selectedTarget,
@@ -1103,7 +1106,7 @@
         return {
           id: p.id, name: p.name, hp: p.hp, maxHp: 6, zan: p.zan,
           infinity: p.infinity, flaw: p.flaw, pendingFlaw: p.pendingFlaw,
-          hasFist: p.hasFist, chargedRound: p.chargedRound,
+          hasFist: p.hasFist, fistsReceived: p.fistsReceived, chargedRound: p.chargedRound,
           alive: p.alive, defense: null
         };
       }),
@@ -1279,7 +1282,7 @@
         btn.disabled = opt.disabled;
         btn.innerHTML =
           '<span class="action-top"><span class="action-name"><span class="action-key">' +
-            escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.keyFor(opt.type, opt.dual)) || "") +
+            escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.shortcutFor(opt.type, opt.dual)) || "") +
             "</span>" + (Engine.ACTIONS[opt.type].icon || "") + escapeHtml(opt.name) + "</span>" +
           '<span class="action-cost">' + (opt.cost === 0 ? "免费" : opt.cost + " 攒") + "</span></span>" +
           '<span class="action-brief">' + escapeHtml(opt.brief || "") + "</span>" +
@@ -1288,6 +1291,9 @@
           if (opt.disabled) return;
           selectDisplayedOption(opt, p);
         });
+        if (window.BoBoZanSkillTooltip) {
+          window.BoBoZanSkillTooltip.attach(btn, opt);
+        }
         cardBox.appendChild(btn);
       });
       el.onlineActionGrid.appendChild(row);
@@ -1503,6 +1509,8 @@
   function handleHotkey(event) {
     const tag = (event.target && event.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const settingsOverlay = document.getElementById("settingsOverlay");
+    if (settingsOverlay && !settingsOverlay.hidden) return;
 
     // 房间界面：房主按 Enter 直接开始游戏
     if (!el.lobbyScreen.hidden) {
@@ -1554,7 +1562,7 @@
     const hotkeys = window.BoBoZanHotkeys;
     if (hotkeys) {
       const opt = hotkeys.actionByKey(displayedOptions, event.key,
-        selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "");
+        selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "", event);
       if (opt) {
         event.preventDefault();
         selectDisplayedOption(opt, p);
@@ -1590,6 +1598,12 @@
 
   function init() {
     document.addEventListener("keydown", handleHotkey);
+    document.addEventListener("bobozan:settingschange", function () {
+      if (started) {
+        renderBoard();
+        renderChoice();
+      }
+    });
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") {
         closeAdminMenu();

@@ -143,7 +143,7 @@ function createRoomSystem(send, options) {
     const st = room.state;
     return {
       type: "round_state",
-      ruleset: room.ruleset,
+      ruleset: st.ruleset,
       round: st.round,
       maxRounds: st.maxRounds,
       seat: seat,
@@ -278,6 +278,7 @@ function createRoomSystem(send, options) {
       room.spectatorPause = false;
       broadcast(room, {
         type: "gameover",
+        ruleset: st.ruleset,
         winner: st.winner,
         ranking: st.ranking,
         players: playersPayload(room),
@@ -507,12 +508,18 @@ function createRoomSystem(send, options) {
         return sendTo(socketId, { type: "error", code: "RECONNECT_FAIL", msg: "房间不存在。" });
       }
       const slot = room.slots.find(function (s) {
-        return s.type === "player" && s.token && s.token === token;
+        const reconnectable = s.type === "player" || (s.type === "manager" && s.autoManager);
+        return reconnectable && s.token && s.token === token;
       });
       if (!slot) {
         return sendTo(socketId, { type: "error", code: "RECONNECT_FAIL", msg: "重连凭证无效。" });
       }
       if (bySocket.has(socketId)) return;
+
+      if (room.ownerId === slot.socketId || room.ownerResumeToken === token) {
+        room.ownerId = socketId;
+        delete room.ownerResumeToken;
+      }
 
       // 清掉旧 socket 的映射
       if (slot.socketId && slot.socketId !== socketId) {
@@ -534,6 +541,7 @@ function createRoomSystem(send, options) {
       if (room.state && room.state.phase === "gameover") {
         sendTo(socketId, {
           type: "gameover",
+          ruleset: room.state.ruleset,
           winner: room.state.winner,
           ranking: room.state.ranking,
           players: playersPayload(room),
@@ -978,6 +986,7 @@ function createRoomSystem(send, options) {
       room.state.winner = top.length === 1 ? top[0].playerId : null;
       broadcast(room, {
         type: "gameover",
+        ruleset: room.state.ruleset,
         winner: room.state.winner,
         ranking: room.state.ranking,
         players: playersPayload(room),
@@ -1035,12 +1044,12 @@ function createRoomSystem(send, options) {
     }
 
     if (type === "leave") {
-      onDisconnect(socketId);
+      onDisconnect(socketId, true);
       return;
     }
   }
 
-  function onDisconnect(socketId) {
+  function onDisconnect(socketId, voluntarilyLeft = false) {
     const info = bySocket.get(socketId);
     if (!info) return;
     const room = rooms.get(info.code);
@@ -1101,6 +1110,11 @@ function createRoomSystem(send, options) {
       slot.socketId = null;
       slot.connected = false;
       broadcast(room, { type: "player_left", seat: slot.seat, name: slot.name });
+
+      if (!voluntarilyLeft && room.state.phase === "gameover" && room.ownerId === socketId && slot.token) {
+        room.ownerResumeToken = slot.token;
+        return;
+      }
 
       // 房主离开且还有真人 → 转让房主（游戏中房主无额外权限，仅标识）
       if (room.ownerId === socketId) {

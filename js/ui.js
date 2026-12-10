@@ -415,7 +415,7 @@
 
   function renderCircleArena() {
     const p = game.players[chooser];
-    let centerMode = "选择技能：点击卡牌或按字母键";
+    let centerMode = "选择技能：点击卡牌或按 Shift＋字母";
     let centerHint = "Esc 取消 / Enter 确认";
     if (selectedOption && selectedOption.needsTarget) {
       centerMode = "选择目标：点击头像或按数字键";
@@ -424,6 +424,7 @@
     if (!p || !p.alive) centerHint = "等待其他玩家…";
 
     BoBoZanBoard.render(els.arena, game.players, {
+      round: game.round,
       mySeat: chooser,
       activeSeat: chooser,
       selectedTarget: selectedTarget,
@@ -748,7 +749,7 @@
         btn.innerHTML =
           '<span class="action-top">' +
             '<span class="action-name"><span class="action-key">' +
-              escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.keyFor(opt.type, opt.dual)) || "") +
+              escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.shortcutFor(opt.type, opt.dual)) || "") +
               "</span>" + skillNameHtml(opt.type, opt.name) + "</span>" +
             '<span class="action-cost">' + (opt.cost === 0 ? "免费" : opt.cost + " 攒") + "</span>" +
           "</span>" +
@@ -758,6 +759,9 @@
           if (opt.disabled) return;
           selectOption(opt, p);
         });
+        if (window.BoBoZanSkillTooltip) {
+          window.BoBoZanSkillTooltip.attach(btn, opt);
+        }
         cardBox.appendChild(btn);
       });
       els.actionGrid.appendChild(row);
@@ -1358,6 +1362,8 @@
   function handleHotkey(event) {
     const tag = (event.target && event.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const settingsOverlay = document.getElementById("settingsOverlay");
+    if (settingsOverlay && !settingsOverlay.hidden) return;
     if (!game || game.phase !== "choosing" || busy) return;
 
     const p = game.players[chooser];
@@ -1380,7 +1386,7 @@
     const hotkeys = window.BoBoZanHotkeys;
     if (hotkeys) {
       const opt = hotkeys.actionByKey(displayedOptions, event.key,
-        selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "");
+        selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "", event);
       if (opt) {
         event.preventDefault();
         selectOption(opt, p);
@@ -1417,7 +1423,7 @@
    * 事件绑定
    * ------------------------------------------------------------------ */
 
-  function initSettings() {
+  function initSettings(refreshOnly) {
     if (!window.BoBoZanBoard) return;
     const settings = BoBoZanBoard.getSettings();
     document.querySelectorAll("#settingsCard .setting-option").forEach(function (btn) {
@@ -1425,6 +1431,7 @@
       const key = row ? row.getAttribute("data-setting") : null;
       if (!key) return;
       btn.classList.toggle("is-active", settings[key] === btn.getAttribute("data-value"));
+      if (refreshOnly) return;
       btn.addEventListener("click", function () {
         const patch = {};
         patch[key] = btn.getAttribute("data-value");
@@ -1452,6 +1459,10 @@
   function init() {
     document.addEventListener("keydown", handleHotkey);
     initSettings();
+    document.addEventListener("bobozan:settingschange", function () {
+      initSettings(true);
+      if (game) renderAll();
+    });
     decorateStaticSkillNames();
 
     document.querySelectorAll(".mode-card[data-mode]").forEach(function (btn) {

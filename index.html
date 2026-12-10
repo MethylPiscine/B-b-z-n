@@ -16,6 +16,7 @@
         <span class="brand-ver">MVP 0.3</span>
       </button>
       <div class="top-actions">
+        <button class="ghost-btn" type="button" data-open-settings>设置</button>
         <button class="ghost-btn" id="rulesBtn" type="button">规则</button>
         <button class="ghost-btn" id="restartBtn" type="button" hidden>重开</button>
         <button class="ghost-btn" id="saveBtn" type="button" hidden>保存</button>
@@ -143,7 +144,7 @@
           </div>
 
           <p class="start-note">
-            支持 2–4 人同屏混战与人机混战。高级攻击按“敌人数量”在群体 / 单体形式之间切换；第 25 回合结束后，所有存活玩家并列第一。
+            支持 2–4 人同屏混战与人机混战。高级攻击按“敌人数量”在群体 / 单体形式之间切换；第 25 回合完整结算后，存活玩家先比血量，再比攒数。两项相同则并列。
           </p>
         </div>
       </section>
@@ -306,6 +307,10 @@
             <tr><td>无限攒</td><td>0</td><td>获得无限攒（技能不再花攒）；之后 3 回合破绽。</td></tr>
             <tr><td>点</td><td>0</td><td>1 点伤害；被吸走时反噬吸的使用者 12 点。</td></tr>
             <tr><td>刀</td><td>1</td><td>2 点伤害；速度最快。致命伤在当前刀轮结束时确认死亡并取消后续行动。</td></tr>
+            <tr><td>购拳</td><td>1</td><td>曾得拳者不可购买。若无人成功吸拳，仍存活的购买者得拳。</td></tr>
+            <tr><td>蓄力</td><td>0</td><td>持拳时蓄力，成功后下一回合可出拳。被吸时蓄力失效，拳保留。</td></tr>
+            <tr><td>出拳</td><td>0</td><td>消耗一拳，造成 18 点伤害。高防、遁地和结界可挡，双方互拳抵消。</td></tr>
+            <tr><td>嘲讽</td><td>2</td><td>标准模式精神攻击。普通命中 6 点，与枪互攻时挡下该枪，枪手受 2 点伤害。</td></tr>
             <tr><td>枪</td><td>1</td><td>6 点伤害；3 人以上可花 2 攒打两个目标。</td></tr>
             <tr><td>火球</td><td>2</td><td>12 点伤害。</td></tr>
             <tr><td>海啸</td><td>3</td><td>敌人≥2：全体各 6 点；仅剩 1 名敌人：单体 12 点。只有攒类能完全抵御。</td></tr>
@@ -430,6 +435,8 @@
   <script src="js/ai/table.js"></script>
   <script src="js/ai.js"></script>
   <script src="js/board-circle.js"></script>
+  <script src="js/settings-ui.js"></script>
+  <script src="js/skill-tooltip.js"></script>
   <script src="js/hotkeys.js"></script>
   <script src="js/replay.js"></script>
   <script src="js/ui.js"></script>
