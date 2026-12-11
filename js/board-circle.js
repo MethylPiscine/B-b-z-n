@@ -1,4 +1,4 @@
-﻿/*
+/*
  * 波波攒 · 新版圆形棋盘（MVP 0.4）
  *
  * 玩家围成一圈；HP / 攒支持两种显示：
@@ -13,11 +13,10 @@
   const KEY = "bobozan_ui";
   const DEFAULTS = {
     deviceMode: "auto",       // auto | mobile | desktop
-    theme: "tsinghua",        // tsinghua | peiyang
+    theme: "tsinghua",
+    customColor: "#446e6a",
     ruleset: "standard",      // standard | melee
-    cfrTemperature: 1,         // 1.0 = trained table
     layout: "classic",        // classic | circle
-    skillDisplay: "compact",  // compact | detailed
     zanMode: "count",         // count | pips
     hpMode: "hex",            // count | pips | hex
     seatPalette: "beijing"
@@ -41,7 +40,9 @@
       const settings = Object.assign({}, DEFAULTS, saved || {});
       if (settings.theme === "qinghua") settings.theme = "tsinghua";
       if (settings.theme === "beiyang") settings.theme = "peiyang";
-      if (settings.theme !== "tsinghua" && settings.theme !== "peiyang") settings.theme = DEFAULTS.theme;
+      if (!["tsinghua", "peiyang", "paper", "beige", "custom"].includes(settings.theme)) settings.theme = DEFAULTS.theme;
+      if (!/^#[0-9a-f]{6}$/i.test(settings.customColor)) settings.customColor = DEFAULTS.customColor;
+      if (settings.ruleset !== "melee") settings.ruleset = "standard";
       return settings;
     } catch (error) {
       return Object.assign({}, DEFAULTS);
@@ -173,16 +174,18 @@
     let state = "none";
     let label = "";
     let title = "没有拳";
-    if (hasFist && chargedRound != null && currentRound != null && chargedRound === currentRound - 1) {
+    if (hasFist && chargedRound != null && currentRound != null &&
+        (chargedRound === currentRound || chargedRound === currentRound - 1)) {
       state = "ready";
-      label = "拳";
-      title = "已蓄力，本回合可以出拳";
+      label = "💪";
+      title = chargedRound === currentRound ? "已蓄力，下一回合可以出拳" : "已蓄力，本回合可以出拳";
     } else if (hasFist) {
       state = "owned";
-      label = "拳";
+      label = "✊";
       title = "持有一拳，尚未完成蓄力";
     } else if (received > 0) {
       state = "used";
+      label = "✊";
       title = "本局的一拳已经用完";
     }
     return '<span class="fist-badge fist-' + state + '" title="' + title + '" aria-label="' + title + '">' +
@@ -203,7 +206,7 @@
     opts = opts || {};
     const settings = getSettings();
     const n = players.length;
-    const horizontalTwo = n === 2;
+    const horizontalPair = n === 2;
     container.innerHTML = "";
     container.className = "circle-board" + (opts.className ? " " + opts.className : "");
 
@@ -215,8 +218,8 @@
     order.forEach(function (seat, pos) {
       const p = players[seat];
       const angle = -Math.PI / 2 + (pos * Math.PI * 2) / n;
-      const x = horizontalTwo ? (pos === 0 ? 24 : 76) : 50 + Math.cos(angle) * radius;
-      const y = horizontalTwo ? 50 : 50 + Math.sin(angle) * radius;
+      const x = horizontalPair ? (pos === 0 ? 25 : 75) : 50 + Math.cos(angle) * radius;
+      const y = horizontalPair ? 50 : 50 + Math.sin(angle) * radius;
 
       const node = document.createElement("div");
       const isMe = opts.mySeat === seat;
@@ -241,7 +244,7 @@
         '<div class="circle-avatar" style="background:' + seatColor(seat) +
           ';color:' + seatTextColor(seat) + '">' +
           fistBadgeHtml(p, opts.round) +
-          '<span class="reserve-badge" title="备用状态" aria-label="备用状态"></span>' +
+          (opts.ruleset === "melee" ? "" : temporaryBadgeHtml(p)) +
           '<span class="circle-seat-no">' + (seat + 1) + "</span>" +
           (isMe ? '<i class="you-dot">你</i>' : "") +
           (controlled && !isMe ? '<i class="ctrl-dot">控</i>' : "") +
@@ -319,7 +322,7 @@
     const center = document.createElement("div");
     center.className = "circle-center";
     center.innerHTML =
-      '<div class="center-round">' + escapeHtml(opts.centerTitle || "") + "</div>" +
+      (opts.centerTitle ? '<div class="center-round">' + escapeHtml(opts.centerTitle) + "</div>" : "") +
       '<div class="center-mode">' + escapeHtml(opts.centerMode || "") + "</div>" +
       '<div class="center-hint">' + escapeHtml(opts.centerHint || "") + "</div>";
     container.appendChild(center);
@@ -328,6 +331,41 @@
     tip.className = "seat-history";
     tip.hidden = true;
     container.appendChild(tip);
+  }
+
+  function temporaryIcon(skill) {
+    if (skill === "haixiao") return "🌊";
+    if (skill === "reflect") return "🤷";
+    return "";
+  }
+
+  function temporaryTitle(player) {
+    const skill = player.temporarySkill;
+    return temporaryIcon(skill) ? "临时" + window.BoBoZan.ACTIONS[skill].name : "临时槽为空";
+  }
+
+  function temporaryBadgeHtml(player) {
+    return '<span class="temporary-badge" title="' + temporaryTitle(player) + '">' +
+      temporaryIcon(player.temporarySkill) + "</span>";
+  }
+
+  function renderTemporarySlot(container, player, option, selected, onSelect) {
+    const slot = document.createElement("div");
+    slot.className = "temporary-action-slot";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "temporary-slot-button" + (selected ? " is-selected" : "");
+    button.disabled = !option;
+    button.title = temporaryTitle(player);
+    button.setAttribute("aria-label", button.title);
+    button.setAttribute("aria-pressed", String(selected));
+    button.textContent = temporaryIcon(player.temporarySkill);
+    if (option) root.BoBoZanSkillTooltip?.attach(button, option);
+    if (option) button.addEventListener("click", onSelect);
+    const label = document.createElement("span");
+    label.textContent = option ? option.name + " · 免费" : temporaryTitle(player);
+    slot.append(button, label);
+    container.appendChild(slot);
   }
 
   root.BoBoZanBoard = {
@@ -340,6 +378,8 @@
     hexHpHtml: hexHpHtml,
     hpHtml: hpHtml,
     fistBadgeHtml: fistBadgeHtml,
+    temporaryBadgeHtml: temporaryBadgeHtml,
+    renderTemporarySlot: renderTemporarySlot,
     DEFAULTS: DEFAULTS
   };
 })(typeof window !== "undefined" ? window : this);

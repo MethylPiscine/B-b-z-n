@@ -38,7 +38,7 @@
   };
 
   function keyFor(type, dual) {
-    return ACTION_KEYS[type] || "";
+    return root.BoBoZanSkills?.getSkill(type).key ?? ACTION_KEYS[type] ?? "";
   }
 
   function shortcutFor(type, dual) {
@@ -53,7 +53,7 @@
     const codeKey = /^Key[A-Z]$/.test(code) ? code.slice(3) : "";
     const upper = String(codeKey || key || "").toUpperCase();
     const matches = options.filter(function (opt) {
-      return keyFor(opt.type, opt.dual) === upper;
+      return !opt.disabled && keyFor(opt.type, opt.dual) === upper;
     });
     if (!matches.length) return null;
 

@@ -45,14 +45,12 @@
       haixiao: opp.hp <= 12,
       chui: opp.hp <= 21,
       sheshen: opp.hp <= 24,
-      nuke: opp.hp <= 36,
-      punch: opp.hp <= 18,
-      taunt: opp.hp <= 6
+      nuke: opp.hp <= 36
     };
 
     return options.map(function (opt) {
       let w = 2;
-      const type = opt.type;
+      const type = opt.storedType || opt.type;
 
       // ---- 破绽轮：只有自爆 / 无行动 ----
       if (inFlaw) {
@@ -96,12 +94,6 @@
         case "nuke":
           w = atk(36, opt.cost, canKill.nuke);
           break;
-        case "punch":
-          w = atk(18, opt.cost, canKill.punch, 5);
-          break;
-        case "taunt":
-          w = atk(6, opt.cost, canKill.taunt, oppZan > 0 ? 2 : 0);
-          break;
 
         case "zan":
           w = meZan <= 1 ? 30 : (meZan <= 3 ? 16 : 6);
@@ -112,12 +104,6 @@
           break;
         case "zanInf":
           w = (meZan <= 3 && oppZan === 0 && me.hp > 3) ? 5 : 0.6;
-          break;
-        case "buyFist":
-          w = meZan >= 1 && me.hp > 2 ? 15 : 1.5;
-          break;
-        case "chargeFist":
-          w = 19;
           break;
 
         case "defense":

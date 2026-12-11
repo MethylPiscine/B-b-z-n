@@ -73,5 +73,10 @@ for (const ruleset of ["standard","melee"]) {
     assert.throws(() => Table.importEntries({
       ...meta, version:3, rulesVersion:"2026-12-08", fields:meta.fields+",remaining", entries:[]
     }),/策略版本/);
+    if (ruleset === "standard") {
+      assert.throws(() => Table.importEntries({
+        ...meta, version:3, rulesVersion:"2026-12-09", fields:meta.fields+",remaining", entries:[]
+      }),/策略版本/);
+    }
   });
 }

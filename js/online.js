@@ -44,7 +44,7 @@
     closeRoomBtn: $("#closeRoomBtn"),
     lobbyHint: $("#lobbyHint"),
     onlineArena: $("#onlineArena"),
-    onlineRoundHeading: $("#onlineRoundHeading"),
+    onlineRound: $("#onlineRound"),
     onlinePhase: $("#onlinePhase"),
     onlineLog: $("#onlineLog"),
     onlineLogTag: $("#onlineLogTag"),
@@ -106,7 +106,6 @@
   let modifyHp = true;
   let modifySkill = true;
   let round = 1;
-  let ruleset = "standard";
   let players = [];
   let ruleset = "standard";
   let lastRound = null;
@@ -387,7 +386,6 @@
     modifyHp = msg.modifyHp !== false;
     modifySkill = msg.modifySkill !== false;
     round = msg.round;
-    ruleset = msg.ruleset === "melee" ? "melee" : "standard";
     players = msg.players || [];
     mySeat = msg.seat == null ? null : msg.seat;
     adminSeats = Array.isArray(msg.adminSeats) ? msg.adminSeats.slice() : [];
@@ -466,6 +464,9 @@
   }
 
   function onGameover(msg) {
+    if (msg.ruleset) ruleset = msg.ruleset;
+    if (msg.seat !== undefined) mySeat = msg.seat;
+    document.getElementById("gameRuleset").textContent = ruleset === "melee" ? "肉搏模式" : "标准模式";
     gameover = true;
     started = false;
     if (msg.isOwner !== undefined) isOwner = !!msg.isOwner;
@@ -483,6 +484,7 @@
     if (msg.initialPlayers && Array.isArray(msg.snapshots) && msg.snapshots.length) {
       replayData = {
         room: roomCode,
+        ruleset: ruleset,
         winner: msg.winner,
         ranking: msg.ranking,
         initialPlayers: msg.initialPlayers,
@@ -791,7 +793,7 @@
     }, 0);
   }
 
-  /* 技能小窗口：四行分类 + 悬浮说明 */
+  /* 管理员技能小窗口 */
   function openSkillPicker(seat, anchor) {
     const old = document.getElementById("adminSkillPicker");
     if (old) old.remove();
@@ -802,27 +804,14 @@
     picker.id = "adminSkillPicker";
     picker.className = "admin-skill-picker";
 
-    const engineState = {
-      players: players.map(function (x) {
-        return {
-          id: x.id, name: x.name, hp: x.hp, zan: x.zan, infinity: !!x.infinity,
-          flaw: x.flaw || 0, pendingFlaw: x.pendingFlaw || 0, alive: !!x.alive
-        };
-      }),
-      ruleset: ruleset,
-      phase: "choosing"
-    };
-    const legal = Engine.getLegalActions(engineState, p.id).map(function (o) { return o.type; });
-    const groups = [
-      { title: "攒类", types: Engine.ACTION_GROUPS[0].types },
-      { title: "攻击类", types: Engine.ACTION_GROUPS[1].types.concat(Engine.ACTION_GROUPS[2].types) },
-      { title: "防御类", types: Engine.ACTION_GROUPS[3].types },
-      { title: "其它类", types: Engine.ACTION_GROUPS[4].types }
-    ];
+    const options = Engine.getLegalActions(mirrorState(), p.id);
+    const legal = options.map(o => o.type);
+    const temporary = options.find(option => option.type === "useTemporary");
+    const groups = BoBoZanSkills.getGroups();
 
     picker.innerHTML = '<div class="skill-picker-title">' + escapeHtml(p.name) + ' · 选择本回合技能</div>' +
       groups.map(function (group) {
-        return '<div class="skill-group"><span class="skill-group-label">' + group.title + '</span>' +
+        return '<div class="skill-group"><span class="skill-group-label">' + escapeHtml(group.name) + '</span>' +
           '<div class="skill-chips">' + group.types.map(function (type) {
             const def = Engine.ACTIONS[type];
             if (!def || !Engine.allowedInRuleset(ruleset, type)) return "";
@@ -831,6 +820,7 @@
               '" data-type="' + type + '"' + (ok ? "" : " disabled") + ">" + escapeHtml(def.name) + "</button>";
           }).join("") + "</div></div>";
       }).join("") +
+      (temporary ? '<button type="button" class="skill-chip" data-type="useTemporary">' + escapeHtml(temporary.name) + "</button>" : "") +
       '<div class="skill-desc" id="adminSkillDesc">悬浮在技能上查看说明。</div>';
 
     document.body.appendChild(picker);
@@ -850,7 +840,7 @@
     picker.querySelectorAll(".skill-chip").forEach(function (chip) {
       chip.addEventListener("mouseenter", function () {
         const type = chip.getAttribute("data-type");
-        const def = Engine.ACTIONS[type];
+        const def = BoBoZanSkills.getSkill(type);
         clearTimeout(hoverTimer);
         hoverTimer = setTimeout(function () {
           desc.textContent = def ? def.desc : "";
@@ -963,10 +953,7 @@
     if (adminMode && isOwner) {
       centerHint = "Shift+左键切换角色 · 右键修改攒/HP/技能 · Esc 关闭";
     }
-    if (selectedOption && selectedOption.disabled) {
-      centerMode = "技术性爆炸警戒";
-      centerHint = "Enter 确认，立刻出局 / Esc 取消";
-    } else if (selectedOption && selectedOption.needsTarget) {
+    if (selectedOption && selectedOption.needsTarget) {
       centerMode = "选择目标：点击头像或数字键";
       centerHint = "已选「" + selectedOption.name + "」 · Esc 取消";
     } else if (adminMode && controlSeat != null && controlSeat !== mySeat) {
@@ -978,15 +965,15 @@
     players.forEach(function (x, i) { roles[i] = x.role || roleOfSeat(i); });
 
     BoBoZanBoard.render(el.onlineArena, players, {
+      round: round,
+      ruleset: ruleset,
       mySeat: controlSeat,
       activeSeat: controlSeat,
-      round: round,
       selectedTarget: selectedTarget,
       selectedTargets: selectedTargets,
       adminSeats: adminSeats,
       adminMode: adminMode,
       roles: roles,
-      centerTitle: "",
       centerMode: centerMode,
       centerHint: centerHint,
       history: onlineHistory,
@@ -996,6 +983,7 @@
   }
 
   function renderBoard() {
+    el.gameScreen.classList.toggle("duel-layout", players.length === 2);
     if (el.onlineSaveTopBtn) {
       el.onlineSaveTopBtn.hidden = !(roomCode && (started || gameover));
     }
@@ -1055,7 +1043,8 @@
 
       card.innerHTML =
         '<div class="player-head">' +
-          '<div class="avatar avatar-' + (index % 4) + '">' + escapeHtml(p.name.slice(0, 1)) + "</div>" +
+          '<div class="avatar avatar-' + (index % 4) + '">' + escapeHtml(p.name.slice(0, 1)) +
+            (ruleset === "melee" ? "" : BoBoZanBoard.temporaryBadgeHtml(p)) + "</div>" +
           '<div class="player-id">' +
             '<div class="player-name">' + escapeHtml(p.name) + "</div>" +
             '<div class="player-role">' + role + "</div>" +
@@ -1083,7 +1072,7 @@
       el.onlineArena.appendChild(card);
     });
 
-    if (el.onlineRoundHeading) el.onlineRoundHeading.textContent = "第 " + round + " 回合";
+    el.onlineRound.textContent = "第 " + round + " 回合";
     el.onlinePhase.textContent = gameover ? "对局结束" : (submitted ? "等待其他玩家" : "选择操作");
   }
 
@@ -1119,8 +1108,8 @@
         return {
           id: p.id, name: p.name, hp: p.hp, maxHp: 6, zan: p.zan,
           infinity: p.infinity, flaw: p.flaw, pendingFlaw: p.pendingFlaw,
-          hasFist: !!p.hasFist, fistsReceived: Number(p.fistsReceived) || 0,
-          chargedRound: p.chargedRound == null ? null : p.chargedRound,
+          hasFist: p.hasFist, fistsReceived: p.fistsReceived, chargedRound: p.chargedRound,
+          temporarySkill: p.temporarySkill,
           alive: p.alive, defense: null
         };
       }),
@@ -1130,17 +1119,6 @@
 
   function currentPlayer() {
     return controlSeat != null ? players[controlSeat] : null;
-  }
-
-  function deadTargetSelected(p) {
-    if (!selectedOption || selectedOption.disabled || selectedOption.needsTwoTargets ||
-      !selectedOption.needsTarget || !selectedTarget || !p) return false;
-    const target = players.find(function (x) { return x.id === selectedTarget; });
-    return !!target && target.id !== p.id && !target.alive;
-  }
-
-  function technicalSelection(p) {
-    return !!selectedOption && (selectedOption.disabled || deadTargetSelected(p));
   }
 
   function setControlSeat(seat) {
@@ -1168,42 +1146,32 @@
       if (extra.dual && players.length < 3) return;
       if (extra.dual && others.length < 2) return;
       if (!Engine.allowedInRuleset(ruleset, type)) return;
+      if (p.flaw > 0 && type !== "selfdestruct" && type !== "noop") return;
       if (type === "zanInf" && p.infinity) return;
       const legalOpt = legalMap.get(type + (extra.dual ? ":dual" : ""));
+      const { brief, desc } = BoBoZanSkills.getSkill(type);
       list.push({
         type: type,
         name: def.name,
         category: def.category,
-        brief: def.brief,
-        desc: def.desc,
+        brief: brief,
+        desc: desc,
         cost: legalOpt ? legalOpt.cost : (p.infinity ? 0 : (extra.cost != null ? extra.cost : def.cost)),
         needsTarget: legalOpt ? legalOpt.needsTarget : def.target === "enemy",
         needsTwoTargets: !!extra.needTwoTargets,
         dual: !!extra.dual,
-        disabled: !legalOpt,
-        order: Engine.UI_ORDER.indexOf(type) + (extra.dual ? 0.5 : 0)
+        disabled: !legalOpt
       });
     }
 
-    if (p.flaw > 0) { add("selfdestruct"); add("noop"); return list; }
-    add("zan"); add("zan10"); add("zanInf");
-    add("dian"); add("dao"); add("qiang");
-    add("qiang", { dual: true, needTwoTargets: true, cost: 2 });
-    add("buyFist"); add("chargeFist"); add("punch"); add("taunt");
-    add("fireball"); add("haixiao"); add("chui"); add("sheshen"); add("nuke");
-    add("defense"); add("reflect"); add("dodge"); add("gaofang"); add("wave"); add("xiwang"); add("closure"); add("barrier");
-    add("absorb"); add("selfdestruct"); add("noop");
-    add("buyFist"); add("chargeFist"); add("punch"); add("taunt");
-    return list.sort(function (a, b) { return a.order - b.order; });
+    for (const type of BoBoZanSkills.getGroups().flatMap(group => group.types)) {
+      add(type);
+      if (type === "qiang") add(type, { dual: true, needTwoTargets: true, cost: 2 });
+    }
+    return list;
   }
 
   function renderChoice() {
-    const choicePanel = el.onlineActionGrid.closest(".choice-panel");
-    el.onlineSelected.classList.remove("is-warning");
-    el.onlineConfirm.classList.remove("is-technical");
-    el.onlineConfirm.textContent = "确认出招";
-    if (choicePanel) choicePanel.classList.remove("is-danger");
-
     if (spectatorMode && started && !gameover) {
       el.onlineChoiceTitle.textContent = "观看模式";
       el.onlineChoiceHint.textContent = "所有真人已阵亡，AI 会继续对局；点击「下一回合」或按 Enter 观看。";
@@ -1282,14 +1250,20 @@
 
     if (selectedOption && !legal.some(function (o) {
       return o.type + (o.dual ? ":dual" : "") === selectedOption.type + (selectedOption.dual ? ":dual" : "");
-    }) && !technicalSelection(p)) {
+    })) {
       selectedOption = null;
       selectedTarget = null;
       selectedTargets = [];
     }
 
+    const scroll = el.onlineActionGrid.scrollTop;
     el.onlineActionGrid.innerHTML = "";
-    const groups = (Engine.ACTION_GROUPS || []).slice();
+    if (ruleset !== "melee") {
+      const temporary = legal.find(opt => opt.type === "useTemporary");
+      BoBoZanBoard.renderTemporarySlot(el.onlineActionGrid, p, temporary,
+        selectedOption?.type === "useTemporary", () => selectDisplayedOption(temporary, p));
+    }
+    const groups = BoBoZanSkills.getGroups();
     const groupOf = {};
     groups.forEach(function (g) { g.types.forEach(function (t) { groupOf[t] = g.key; }); });
     const rows = {};
@@ -1303,24 +1277,19 @@
       if (!rows[g.key] || !rows[g.key].length) return;
       const row = document.createElement("div");
       row.className = "action-row";
-      row.innerHTML = '<div class="action-row-label">' + escapeHtml(g.name) + "</div>" +
+      row.innerHTML = '<div class="action-row-label" title="' + escapeHtml(g.desc || "") + '">' + escapeHtml(g.name) + "</div>" +
         '<div class="action-row-cards"></div>';
       const cardBox = row.querySelector(".action-row-cards");
       rows[g.key].forEach(function (opt) {
         const btn = document.createElement("button");
-        const selected = selectedOption && opt.type === selectedOption.type && opt.dual === selectedOption.dual;
         btn.type = "button";
         btn.className = "action-card cat-" + opt.category +
-          (selected ? " is-selected" : "");
+          (selectedOption && opt.type === selectedOption.type && opt.dual === selectedOption.dual ? " is-selected" : "");
         btn.disabled = opt.disabled;
-        btn.dataset.actionType = opt.type;
-        btn.dataset.actionName = opt.name;
-        btn.setAttribute("aria-label", opt.name + "，快捷键 Shift+" +
-          ((window.BoBoZanHotkeys && window.BoBoZanHotkeys.keyFor(opt.type, opt.dual)) || ""));
         btn.innerHTML =
           '<span class="action-top"><span class="action-name"><span class="action-key">' +
             escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.shortcutFor(opt.type, opt.dual)) || "") +
-            "</span>" + escapeHtml(opt.name) + "</span>" +
+            "</span>" + (Engine.ACTIONS[opt.type].icon || "") + escapeHtml(opt.name) + "</span>" +
           '<span class="action-cost">' + (opt.cost === 0 ? "免费" : opt.cost + " 攒") + "</span></span>" +
           '<span class="action-brief">' + escapeHtml(opt.brief || "") + "</span>" +
           '<span class="action-desc">' + escapeHtml(opt.desc || "") + "</span>";
@@ -1335,6 +1304,7 @@
       });
       el.onlineActionGrid.appendChild(row);
     });
+    el.onlineActionGrid.scrollTop = scroll;
 
     renderTargetArea(p);
     renderSelectedLine();
@@ -1345,15 +1315,11 @@
     selectedOption = opt;
     selectedTarget = null;
     selectedTargets = [];
-    const targetPool = opt.needsTwoTargets ? othersFor(p) :
-      (p ? players.filter(function (x) { return x.id !== p.id; }) : []);
-    if (opt.disabled) {
-      selectedTarget = null;
-      selectedTargets = [];
-    } else if (opt.needsTwoTargets) {
-      selectedTargets = targetPool.slice(0, 2).map(function (x) { return x.id; });
+    if (opt.needsTwoTargets) {
+      selectedTargets = othersFor(p).slice(0, 2).map(function (x) { return x.id; });
     } else if (opt.needsTarget) {
-      selectedTarget = targetPool.length === 1 ? targetPool[0].id : null;
+      const others = othersFor(p);
+      selectedTarget = others.length === 1 ? others[0].id : null;
     }
     renderChoice();
     renderBoard();
@@ -1364,17 +1330,17 @@
   }
 
   function renderTargetArea(p) {
-    if (!selectedOption || selectedOption.disabled || !selectedOption.needsTarget) {
+    if (!selectedOption || !selectedOption.needsTarget) {
       el.onlineTargetArea.hidden = true;
       return;
     }
-    const others = selectedOption.needsTwoTargets
-      ? othersFor(p)
-      : players.filter(function (x) { return x.id !== p.id; });
+    const others = othersFor(p);
     if (!others.length) { el.onlineTargetArea.hidden = true; return; }
 
     if (!selectedOption.needsTwoTargets && others.length === 1) {
       selectedTarget = others[0].id;
+      el.onlineTargetArea.hidden = true;
+      return;
     }
 
     const multi = selectedOption.needsTwoTargets;
@@ -1384,13 +1350,7 @@
       '<div class="target-list">' +
         others.map(function (t) {
           const on = multi ? selectedTargets.indexOf(t.id) >= 0 : selectedTarget === t.id;
-          const fixedNumber = players.indexOf(t) + 1;
-          const targetKey = multi ? String(fixedNumber) : "⇧" + fixedNumber;
-          return '<button type="button" class="target-btn' + (on ? " is-selected" : "") +
-            (t.alive ? "" : " is-dead") + '" data-target="' + escapeHtml(t.id) + '"' +
-            (t.alive ? "" : " disabled") +
-            '><span class="target-key">' + targetKey + "</span>" + escapeHtml(t.name) +
-            (t.alive ? "" : "<small>已阵亡</small>") + "</button>";
+          return '<button type="button" class="target-btn' + (on ? " is-selected" : "") + '" data-target="' + escapeHtml(t.id) + '"><span class="target-key">' + (players.indexOf(t) + 1) + "</span>" + escapeHtml(t.name) + "</button>";
         }).join("") +
       "</div>";
 
@@ -1418,27 +1378,6 @@
       el.onlineSelected.textContent = "尚未选择操作";
       return;
     }
-    const choicePanel = el.onlineActionGrid.closest(".choice-panel");
-    if (selectedOption.disabled) {
-      el.onlineChoiceHint.textContent = "⚠ 已选择不可用技能。再按 Enter 或点击右侧按钮将触发技术性爆炸并立即出局。";
-      el.onlineSelected.textContent = "⚠ 技术性爆炸：原技能「" +
-        selectedOption.name + "」不可用，确认后立即出局";
-      el.onlineSelected.classList.add("is-warning");
-      el.onlineConfirm.classList.add("is-technical");
-      el.onlineConfirm.textContent = "技术性爆炸";
-      if (choicePanel) choicePanel.classList.add("is-danger");
-      return;
-    }
-    if (technicalSelection(currentPlayer())) {
-      el.onlineChoiceHint.textContent = "⚠ 单体技能指向了已阵亡玩家。再按 Enter 或点击右侧按钮将触发技术性爆炸。";
-      el.onlineSelected.textContent = "⚠ 技术性爆炸：目标「" + nameOf(selectedTarget) +
-        "」已阵亡，确认后立即出局";
-      el.onlineSelected.classList.add("is-warning");
-      el.onlineConfirm.classList.add("is-technical");
-      el.onlineConfirm.textContent = "技术性爆炸";
-      if (choicePanel) choicePanel.classList.add("is-danger");
-      return;
-    }
     let line = "已选：" + selectedOption.name + (selectedOption.cost === 0 ? " · 免费" : " · " + selectedOption.cost + " 攒");
     if (selectedOption.needsTwoTargets) {
       line += selectedTargets.length === 2
@@ -1457,7 +1396,6 @@
 
   function canConfirm() {
     if (!selectedOption) return false;
-    if (technicalSelection(currentPlayer())) return true;
     if (selectedOption.needsTwoTargets) return selectedTargets.length === 2;
     if (selectedOption.needsTarget) return !!selectedTarget;
     return true;
@@ -1469,12 +1407,9 @@
       el.onlineChoiceHint.textContent = "连接已断开，正在尝试重连…";
       return;
     }
-    const technicalExplosion = technicalSelection(currentPlayer());
-    const action = technicalExplosion
-      ? { type: "technicalExplosion" }
-      : { type: selectedOption.type };
-    if (!technicalExplosion && selectedOption.needsTwoTargets) action.targets = selectedTargets.slice();
-    else if (!technicalExplosion && selectedOption.needsTarget) action.target = selectedTarget;
+    const action = { type: selectedOption.type };
+    if (selectedOption.needsTwoTargets) action.targets = selectedTargets.slice();
+    else if (selectedOption.needsTarget) action.target = selectedTarget;
 
     send({ type: "move", seat: controlSeat, action: action });
     submitted = true;
@@ -1522,6 +1457,7 @@
       el.onlineRevealExitBtn.hidden = !show;
       el.onlineRevealExitBtn.textContent = isOwner ? "强制结束本局" : "退出观战";
     }
+    window.BoBoZanRevealSlogans?.show($("#onlineRevealSlogan"), players, mySeat, roundData.round);
     el.onlineReveal.hidden = false;
   }
 
@@ -1583,7 +1519,7 @@
   function handleHotkey(event) {
     const tag = (event.target && event.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-    const settingsOverlay = document.querySelector("#settingsOverlay");
+    const settingsOverlay = document.getElementById("settingsOverlay");
     if (settingsOverlay && !settingsOverlay.hidden) return;
 
     // 房间界面：房主按 Enter 直接开始游戏
@@ -1636,8 +1572,7 @@
     const hotkeys = window.BoBoZanHotkeys;
     if (hotkeys) {
       const opt = hotkeys.actionByKey(displayedOptions, event.key,
-        selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "",
-        event);
+        selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "", event);
       if (opt) {
         event.preventDefault();
         selectDisplayedOption(opt, p);
@@ -1645,16 +1580,12 @@
       }
     }
 
-    if (!selectedOption || selectedOption.disabled || !selectedOption.needsTarget) return;
-    const others = selectedOption.needsTwoTargets
-      ? othersFor(p)
-      : players.filter(function (x) { return x.id !== p.id; });
-    const num = hotkeys.targetIndexFromEvent(event);
+    if (!selectedOption || !selectedOption.needsTarget) return;
+    const num = Number(event.key);
     if (!(num >= 1 && num <= 9)) return;
-    if (!selectedOption.needsTwoTargets && others.length > 1 && !event.shiftKey) return;
+
     const target = players[num - 1];
-    if (!target || target.id === p.id) return;
-    if (selectedOption.needsTwoTargets && !target.alive) return;
+    if (!target || !target.alive || target.id === p.id) return;
 
     event.preventDefault();
     if (selectedOption.needsTwoTargets) {
@@ -1677,10 +1608,12 @@
   function init() {
     document.addEventListener("keydown", handleHotkey);
     document.addEventListener("bobozan:settingschange", function () {
-      if (!players.length) return;
-      renderChoice();
-      renderBoard();
+      if (started) {
+        renderBoard();
+        renderChoice();
+      }
     });
+    document.addEventListener("bobozan:skillschange", renderChoice);
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") {
         closeAdminMenu();
@@ -1708,7 +1641,7 @@
           return;
         }
       }
-      if (!event.shiftKey) trackSuperKeys(event.key);
+      trackSuperKeys(event.key);
     });
 
     if (location.protocol === "file:") {
@@ -1740,8 +1673,7 @@
         ruleset: document.getElementById("ruleset").value,
         name: displayName(),
         code: (el.createCodeInput.value || "").trim().toUpperCase(),
-        password: (el.passwordInput.value || "").trim(),
-        ruleset: window.BoBoZanBoard ? BoBoZanBoard.getSettings().ruleset : "standard"
+        password: (el.passwordInput.value || "").trim()
       });
     }
 

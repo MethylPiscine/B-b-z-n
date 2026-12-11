@@ -2,7 +2,7 @@
  * 波波攒 · 页面偏好设置
  *
  * 偏好保存在 localStorage 的 bobozan_ui 中，由首页和联机页共用。
- * 页面进入时弹出设置面板，之后可从顶栏“设置”重新打开。
+ * 从顶栏打开设置。
  */
 (function (root) {
   "use strict";
@@ -10,13 +10,11 @@
   const Board = root.BoBoZanBoard;
   if (!Board) return;
 
-  function trainedTable() {
-    return root.BoBoZanAI && root.BoBoZanAI.strategies && root.BoBoZanAI.strategies.table;
-  }
-
   const THEME_COLORS = {
     tsinghua: "#670975",
-    peiyang: "#014f8d"
+    peiyang: "#014f8d",
+    paper: "#f6f1e7",
+    beige: "#f3e5bf"
   };
 
   const FIELDS = [
@@ -33,10 +31,11 @@
     {
       key: "theme",
       title: "背景",
-      hint: "这是2套低饱和度的背景色。",
       options: [
         { value: "tsinghua", label: "紫色", swatch: "#670975" },
-        { value: "peiyang", label: "蓝色", swatch: "#014f8d" }
+        { value: "peiyang", label: "蓝色", swatch: "#014f8d" },
+        { value: "paper", label: "经典纸色", swatch: "#f6f1e7" },
+        { value: "beige", label: "米黄色", swatch: "#f3e5bf" }
       ]
     },
     {
@@ -107,10 +106,10 @@
     html.dataset.device = resolvedDevice(settings);
     html.dataset.devicePreference = settings.deviceMode;
     html.dataset.skillDisplay = "compact";
-    const table = trainedTable();
-    if (table && table.setTemperature) table.setTemperature(settings.cfrTemperature);
 
-    const themeColor = THEME_COLORS[settings.theme] || THEME_COLORS.tsinghua;
+    const custom = settings.theme === "custom";
+    const themeColor = custom ? settings.customColor : THEME_COLORS[settings.theme] || THEME_COLORS.tsinghua;
+    html.style.setProperty("--custom-color", settings.customColor);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", themeColor);
   }
@@ -149,33 +148,23 @@
                   return optionHtml(field, option, Board.getSettings()[field.key]);
                 }).join("") +
               "</div>" +
+              (field.key === "theme" ? '<label class="settings-custom-color"><input id="themeColorPicker" type="color"> 自定义颜色</label>' : "") +
             "</section>";
           }).join("") +
-          '<section class="settings-group settings-ai-group" data-field="cfr">' +
-            "<h3>双人 AI 策略</h3>" +
-            "<p>CFR JSON 只在当前浏览器会话内生效，低温更贴近训练表，高温会增加低概率招式。</p>" +
-            '<div class="settings-ai-controls">' +
-              '<label class="settings-file">本地 CFR JSON' +
-                '<input id="settingsCfrFile" type="file" accept=".json,application/json">' +
-              "</label>" +
-              '<label class="settings-range">出招温度' +
-                '<input id="settingsCfrTemperature" type="range" min="1" max="3" step="0.1">' +
-                '<output id="settingsCfrTemperatureValue" for="settingsCfrTemperature">1.0</output>' +
-              "</label>" +
-            "</div>" +
-            '<p id="settingsCfrStatus" class="settings-ai-status" role="status">' +
-              "未选择本地策略表，将使用自动加载或默认 AI。" +
-            "</p>" +
-          "</section>" +
         "</div>" +
         '<div class="settings-shortcut-note">' +
-          "<b>快捷键</b>：所有技能使用唯一的 Shift+字母组合，例如 ⇧Z 攒、⇧D 点、⇧Q 枪。" +
+          '<b>快捷键</b>　带字母标记的技能使用 Shift+字母。 <a href="tools/skill-editor.html" target="_blank" rel="noopener">编辑技能资料</a>' +
         "</div>" +
         '<div class="overlay-foot settings-actions">' +
           '<button class="ghost-btn" id="settingsResetBtn" type="button">恢复默认</button>' +
           '<button class="primary-btn" id="settingsSaveBtn" type="submit">保存设置</button>' +
         "</div>" +
       "</form>";
+    const cfrSettings = document.getElementById("cfrSettings");
+    if (cfrSettings) {
+      overlay.querySelector(".settings-groups").appendChild(cfrSettings);
+      cfrSettings.hidden = false;
+    }
     document.body.appendChild(overlay);
   }
 
@@ -187,18 +176,9 @@
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", active ? "true" : "false");
     });
-    const temperature = overlay.querySelector("#settingsCfrTemperature");
-    const output = overlay.querySelector("#settingsCfrTemperatureValue");
-    if (temperature && draft) {
-      temperature.value = String(draft.cfrTemperature == null ? 1 : draft.cfrTemperature);
-      if (output) output.value = Number(temperature.value).toFixed(1);
-    }
-    const file = overlay.querySelector("#settingsCfrFile");
-    if (file && !trainedTable()) {
-      file.disabled = true;
-      const status = overlay.querySelector("#settingsCfrStatus");
-      if (status) status.textContent = "当前页面没有可用的双人 AI 策略模块。";
-    }
+    const color = overlay.querySelector("#themeColorPicker");
+    color.value = draft.customColor;
+    color.parentElement.classList.toggle("is-active", draft.theme === "custom");
   }
 
   function open() {
@@ -223,7 +203,9 @@
   }
 
   function saveDraft() {
-    const next = Board.saveSettings(draft || {});
+    const ruleset = document.getElementById("ruleset");
+    if (ruleset && ruleset.disabled) draft.ruleset = ruleset.value;
+    const next = Board.saveSettings(draft);
     draft = Object.assign({}, next);
     apply(next);
     announce(next);
@@ -234,28 +216,6 @@
     draft = Object.assign({}, Board.DEFAULTS);
     syncChoices();
     apply(Object.assign({}, Board.getSettings(), draft));
-    const file = overlay.querySelector("#settingsCfrFile");
-    if (file) file.value = "";
-    const status = overlay.querySelector("#settingsCfrStatus");
-    if (status) status.textContent = "已恢复默认温度 1.0；策略表重新载入后生效。";
-  }
-
-  function setCfrStatus(message, ok) {
-    const status = overlay && overlay.querySelector("#settingsCfrStatus");
-    if (!status) return;
-    status.textContent = message;
-    status.classList.toggle("is-ok", !!ok);
-    status.classList.toggle("is-error", ok === false);
-  }
-
-  function readFileText(file) {
-    if (file && typeof file.text === "function") return file.text();
-    return new Promise(function (resolve, reject) {
-      const reader = new root.FileReader();
-      reader.onload = function () { resolve(String(reader.result || "")); };
-      reader.onerror = function () { reject(reader.error || new Error("读取文件失败")); };
-      reader.readAsText(file);
-    });
   }
 
   function bind() {
@@ -271,40 +231,17 @@
       apply(Object.assign({}, Board.getSettings(), draft));
     });
     overlay.querySelector("#settingsCloseBtn").addEventListener("click", close);
+    overlay.querySelector("#themeColorPicker").addEventListener("input", function () {
+      draft.theme = "custom";
+      draft.customColor = this.value;
+      syncChoices();
+      apply(draft);
+    });
     overlay.querySelector("#settingsResetBtn").addEventListener("click", resetDraft);
     overlay.querySelector("#settingsForm").addEventListener("submit", function (event) {
       event.preventDefault();
       saveDraft();
     });
-    const temperature = overlay.querySelector("#settingsCfrTemperature");
-    if (temperature) {
-      temperature.addEventListener("input", function () {
-        draft.cfrTemperature = Number(temperature.value);
-        const output = overlay.querySelector("#settingsCfrTemperatureValue");
-        if (output) output.value = Number(temperature.value).toFixed(1);
-        const table = trainedTable();
-        if (table && table.setTemperature) table.setTemperature(temperature.value);
-      });
-    }
-    const file = overlay.querySelector("#settingsCfrFile");
-    if (file) {
-      file.addEventListener("change", function () {
-        const selected = file.files && file.files[0];
-        const table = trainedTable();
-        if (!selected || !table) return;
-        setCfrStatus("正在读取策略表…");
-        readFileText(selected).then(function (text) {
-          const entries = JSON.parse(text);
-          if (!Array.isArray(entries)) throw new Error("JSON 顶层必须是数组");
-          const count = table.loadEntries(entries);
-          if (!count) throw new Error("没有找到有效策略条目");
-          setCfrStatus("已载入 " + count + " 条本地策略；仅当前会话有效。", true);
-        }).catch(function (error) {
-          setCfrStatus("策略表载入失败：" + error.message, false);
-        });
-      });
-    }
-
     document.querySelectorAll("[data-open-settings]").forEach(function (button) {
       button.addEventListener("click", open);
     });
@@ -324,8 +261,19 @@
     if (initialized) return;
     initialized = true;
     apply(Board.getSettings());
+    const ruleset = document.getElementById("ruleset");
+    if (ruleset) {
+      ruleset.value = Board.getSettings().ruleset;
+      ruleset.addEventListener("change", function () {
+        Board.saveSettings({ ruleset: ruleset.value });
+      });
+      document.addEventListener("bobozan:settingschange", function (event) {
+        if (ruleset.value === event.detail.ruleset) return;
+        ruleset.value = event.detail.ruleset;
+        ruleset.dispatchEvent(new Event("change"));
+      });
+    }
     bind();
-    open();
   }
 
   root.BoBoZanSettings = {

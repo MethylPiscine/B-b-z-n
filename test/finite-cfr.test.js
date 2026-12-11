@@ -9,6 +9,24 @@ function play(mode,round,hp,zan,a="defense",b="defense") {
   s.players.forEach((p,i)=>Object.assign(p,{hp:hp[i],zan:zan[i]}));
   return step(s,[a,b].map((x,i)=>actions(s,i).find(o=>o.type===x)));
 }
+
+test("一般模式双人查表区分双方临时槽，临时出招拥有独立概率", () => {
+  const table = T.createTable();
+  const state = E.createGame({ players: [{ zan: 1 }, {}] });
+  state.players[0].temporarySkill = "reflect";
+  state.players[1].temporarySkill = "haixiao";
+  const key = T.stateKey(state, 0);
+  assert.deepEqual(key.slice(16), [2, 1]);
+  assert.deepEqual(T.stateKey(state, 1).slice(16), [1, 2]);
+  assert.deepEqual(T.restore(key, "standard").players.map(p => p.temporarySkill), ["reflect", "haixiao"]);
+  table.importEntries({
+    ...T.metadata("standard"),
+    entries: [{ key, avg: actions(state, 0).map(o => Number(o.type === "useTemporary")) }]
+  });
+  assert.deepEqual(table.choose(state, "p1", () => 0), { type: "useTemporary" });
+  state.players[1].temporarySkill = null;
+  assert.equal(table.lookup(state, "p1"), null);
+});
 for(const mode of ["standard","melee"]) {
   test(mode+" 训练模拟终局与上限",()=>{
     assert.equal(play(mode,24,[6,6],[1,0]).phase,"choosing");
@@ -28,7 +46,8 @@ for(const mode of ["standard","melee"]) {
     assert.equal(tab.lookup(s,"p1").probs[0],1);
     s.round=25;
     assert.equal(tab.lookup(s,"p1").probs[1],1);
-    for(const [index,bad] of [[16,0],[16,26],[1,E.maxZan(mode)+1]]) {
+    const remaining = T.stateKey(s,0).length;
+    for(const [index,bad] of [[remaining,0],[remaining,26],[1,E.maxZan(mode)+1]]) {
       const copy=structuredClone(data);
       copy.entries[0].key[index]=bad;
       assert.throws(()=>tab.importEntries(copy));

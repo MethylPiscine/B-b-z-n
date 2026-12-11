@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>波波攒技能资料编辑</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    .skill-editor main { width: min(1120px, calc(100% - 32px)); margin: 24px auto; }
+    .editor-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+    .editor-top h1 { font-family: var(--serif); font-size: 24px; margin: 0 auto 0 0; }
+    .editor-layout { display: grid; grid-template-columns: minmax(250px, 4fr) minmax(0, 6fr); gap: 16px; }
+    .editor-list, .editor-detail { padding: 16px; }
+    .editor-list section + section { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+    .editor-line { display: flex; align-items: center; gap: 5px; margin: 5px 0; }
+    .editor-line input, .editor-pick { min-width: 0; flex: 1; text-align: left; }
+    .editor-line .ghost-btn { padding: 5px 9px; }
+    .editor-detail { align-self: start; position: sticky; top: 12px; }
+    .editor-detail h2 { margin-top: 0; }
+    .editor-detail label { display: block; margin: 9px 0; }
+    .editor-fields { display: grid; grid-template-columns: minmax(0, 1fr) 115px; gap: 12px; }
+    .skill-editor input:not([type="checkbox"]), .skill-editor textarea, .skill-editor select {
+      background: var(--card); border: 1px solid var(--line-strong); border-radius: 6px;
+      padding: 7px; font: inherit; color: var(--ink);
+    }
+    .editor-detail textarea, .editor-fields input, .editor-fields select { width: 100%; margin-top: 4px; }
+    .editor-detail textarea { resize: vertical; }
+    .editor-pick[aria-pressed="true"] { border-color: var(--red); color: var(--red-dark); background: var(--red-soft); }
+    .editor-status { min-height: 1.5em; color: var(--ink-soft); margin: 0 0 8px; }
+    @media (max-width: 680px) {
+      .editor-layout { grid-template-columns: 1fr; }
+      .editor-detail { position: static; order: -1; }
+      .editor-list { max-height: 55vh; overflow-y: auto; }
+    }
+  </style>
+</head>
+<body class="skill-editor">
+  <main>
+    <header class="editor-top">
+      <h1>技能资料编辑</h1>
+      <a class="ghost-btn" href="../index.html">返回游戏</a>
+      <button class="ghost-btn" id="importBtn" type="button">导入 JSON</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+      <button class="primary-btn" id="saveBtn" type="button" disabled>保存 JSON</button>
+    </header>
+    <p class="editor-status" id="editorStatus" role="status">正在读取技能资料…</p>
+    <div class="editor-layout">
+      <div class="panel editor-list" id="editorList"></div>
+      <section class="panel editor-detail" id="editorDetail" hidden>
+        <h2 id="skillName"></h2>
+        <div class="editor-fields">
+          <label>类别<select id="skillCategory"></select></label>
+          <label>快捷键字母<input id="skillKey" maxlength="1" placeholder="留空"></label>
+        </div>
+        <label>简要介绍<textarea id="skillBrief" rows="2"></textarea></label>
+        <label>详细介绍<textarea id="skillDescription" rows="5"></textarea></label>
+        <label><input id="noteEnabled" type="checkbox"> 在规则页显示备注</label>
+        <textarea id="skillNote" aria-label="备注内容" rows="4" hidden></textarea>
+      </section>
+    </div>
+  </main>
+  <script src="../js/engine.js"></script>
+  <script src="../js/skill-catalog.js"></script>
+  <script src="skill-editor.js"></script>
+</body>
+</html>

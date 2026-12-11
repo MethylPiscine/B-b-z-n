@@ -126,35 +126,35 @@ test("重锤：防御不能挡", function () {
  * 摄神：全体 18 / 单体 24
  * ------------------------------------------------------------------ */
 
-test("摄神：双人局为单体形式，24 伤害并赋予后置 1 回合破绽", function () {
+test("摄神：双人局为单体形式，24 伤害，不赋予破绽", function () {
   const s = makeGame([{ zan: 5 }, { hp: 30 }]);
   play(s, [act("sheshen"), act("noop")]);
 
   assert.equal(p(s, "p1").zan, 0);
   assert.equal(p(s, "p2").hp, 6, "30 - 24 = 6");
-  assert.equal(p(s, "p2").pendingFlaw, 1);
+  assert.equal(p(s, "p2").pendingFlaw, 0);
 
   next(s);
-  assert.equal(p(s, "p2").flaw, 1);
-  assert.deepEqual(legalTypes(s, "p2").sort(), ["noop", "selfdestruct"]);
+  assert.equal(p(s, "p2").flaw, 0);
+  assert.ok(legalTypes(s, "p2").includes("zan"));
 });
 
-test("摄神：三人局为群体形式，每人 18 点并各赋破绽", function () {
+test("摄神：三人局为群体形式，每人受 18 点伤害", function () {
   const s = makeGame([{ zan: 5 }, { hp: 30 }, { hp: 30 }]);
   play(s, [act("sheshen"), act("noop"), act("noop")]);
 
   assert.equal(p(s, "p2").hp, 12);
   assert.equal(p(s, "p3").hp, 12);
-  assert.equal(p(s, "p2").pendingFlaw, 1);
-  assert.equal(p(s, "p3").pendingFlaw, 1);
+  assert.equal(p(s, "p2").pendingFlaw, 0);
+  assert.equal(p(s, "p3").pendingFlaw, 0);
 });
 
-test("摄神：目标有无限攒时改为清除正向 Buff，不赋予破绽", function () {
+test("摄神：命中后保留目标的无限攒", function () {
   const s = makeGame([{ zan: 5 }, { hp: 30, infinity: true }]);
   play(s, [act("sheshen"), act("noop")]);
 
   assert.equal(p(s, "p2").hp, 6);
-  assert.equal(p(s, "p2").infinity, false);
+  assert.equal(p(s, "p2").infinity, true);
   assert.equal(p(s, "p2").pendingFlaw, 0);
 });
 
@@ -180,6 +180,13 @@ test("摄神：遁地不能挡", function () {
   const s = makeGame([{ zan: 5 }, { zan: 2 }]);
   play(s, [act("sheshen"), act("dodge")]);
   assert.equal(p(s, "p2").hp, 0);
+});
+
+test("希望人没事让摄神失效，重锤照常击中摄神者", () => {
+  const s = makeGame([{hp:30,zan:5},{hp:30,zan:4},{hp:30,zan:1}]);
+  play(s, [act("sheshen"), act("chui"), act("xiwang")]);
+  assert.deepEqual(s.players.map(player => player.hp), [15,30,15]);
+  assert.equal(p(s, "p1").pendingFlaw, 1);
 });
 
 /* ------------------------------------------------------------------ *
@@ -216,11 +223,50 @@ test("核弹：高防不能挡", function () {
  * 吸与免疫
  * ------------------------------------------------------------------ */
 
-test("吸不能吸走海啸", function () {
-  const s = makeGame([{ zan: 3 }, {}]);
-  play(s, [act("haixiao"), act("absorb", "p1")]);
+test("多人各自吸到海啸，临时海啸可随后免费使用", function () {
+  const s = makeGame([{ zan: 3 }, {}, { zan: 3 }]);
+  play(s, [act("haixiao"), act("absorb", "p1"), act("absorb", "p1")]);
   assert.equal(p(s, "p1").hp, 6);
-  assert.equal(p(s, "p2").alive, false);
+  assert.deepEqual(s.players.map(player => player.temporarySkill), [null, "haixiao", "haixiao"]);
+  Engine.beginRound(s);
+  play(s, [act("zan"), act("noop"), act("zan")]);
+  Engine.beginRound(s);
+  assert.equal(p(s, "p2").temporarySkill, "haixiao");
+  assert.deepEqual(Engine.getLegalActions(s, "p3").filter(o => o.type === "haixiao" || o.type === "useTemporary")
+    .map(o => [o.type, o.cost]), [["haixiao", 3], ["useTemporary", 0]]);
+  play(s, [act("zan"), act("zan"), act("haixiao")]);
+  assert.equal(p(s, "p3").zan, 1);
+  assert.equal(p(s, "p3").temporarySkill, "haixiao");
+  Engine.beginRound(s);
+  play(s, [act("noop"), act("useTemporary"), act("zan")]);
+  assert.equal(p(s, "p1").alive, false);
+  assert.equal(p(s, "p2").zan, 1);
+  assert.equal(p(s, "p2").temporarySkill, null);
+  assert.equal(s.lastRound.actions[1].name, "临时海啸");
+});
+
+test("反弹来袭的枪照常被吸改道，反弹留给原玩家", function () {
+  const s = makeGame([{ zan: 1 }, {}, { zan: 1 }]);
+  play(s, [act("reflect"), act("absorb", "p1"), act("qiang", "p1")]);
+  assert.deepEqual(s.players.map(player => player.hp), [6, 0, 6]);
+  assert.equal(p(s, "p2").temporarySkill, null);
+  assert.ok(!s.lastRound.log.some(entry => entry.text.includes("反弹」被吸走")));
+});
+
+test("吸到的临时反弹覆盖海啸，且只能使用一次", function () {
+  const s = makeGame([{ hp: 12, zan: 5 }, {}]);
+  play(s, [act("haixiao"), act("absorb", "p1")]);
+  Engine.beginRound(s);
+  play(s, [act("reflect"), act("absorb", "p1")]);
+  assert.equal(p(s, "p2").temporarySkill, "reflect");
+  assert.equal(p(s, "p2").zan, 0);
+  Engine.beginRound(s);
+  assert.ok(!Engine.getLegalActions(s, "p2").some(o => o.type === "reflect"));
+  play(s, [act("qiang", "p2"), act("useTemporary")]);
+  assert.deepEqual(s.players.map(player => player.hp), [6, 6]);
+  assert.equal(p(s, "p2").temporarySkill, null);
+  Engine.beginRound(s);
+  assert.ok(!Engine.getLegalActions(s, "p2").some(o => o.type === "useTemporary"));
 });
 
 /* ------------------------------------------------------------------ *
@@ -342,7 +388,7 @@ test("同速抵消：三人局摄神互指时，第三人吃两发群体摄神",
   assert.equal(p(s, "p1").hp, 30);
   assert.equal(p(s, "p2").hp, 30);
   assert.equal(p(s, "p3").hp, 24, "第三人吃 18+18");
-  assert.equal(p(s, "p3").pendingFlaw, 2, "两发摄神各赋一层破绽");
+  assert.equal(p(s, "p3").pendingFlaw, 0, "两发摄神都只造成伤害");
 });
 
 /* ------------------------------------------------------------------ *

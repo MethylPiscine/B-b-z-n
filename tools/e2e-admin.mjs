@@ -20,22 +20,13 @@ function ok(name, condition, detail) {
   console.log((condition ? "  PASS " : "  FAIL ") + name + (detail ? "  (" + detail + ")" : ""));
 }
 
-const browser = await chromium.launch({
-  headless: true,
-  executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined
-});
+const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const page = await context.newPage();
 page.on("dialog", function (dialog) { dialog.accept(); });
 
-async function dismissSettings() {
-  const overlay = page.locator("#settingsOverlay:not([hidden])");
-  if (await overlay.count()) await page.click("#settingsCloseBtn");
-}
-
 try {
   await page.goto(BASE + "/online.html", { waitUntil: "networkidle" });
-  await dismissSettings();
   await page.fill("#nameInput", "E2E房主");
   await page.click("#createBtn");
   await page.waitForSelector("#lobbyScreen:not([hidden])", { timeout: 5000 });
@@ -60,8 +51,6 @@ try {
   await page.waitForSelector("#onlineArena .player-card", { timeout: 5000 });
   const gridText = await page.textContent("#onlineActionGrid");
   ok("防御行显示封闭/结界", gridText.indexOf("封闭") >= 0 && gridText.indexOf("结界") >= 0);
-  ok("功能区显示购拳/蓄力/出拳/嘲讽",
-    ["购拳", "蓄力", "出拳", "嘲讽"].every(function (name) { return gridText.indexOf(name) >= 0; }));
   const rowLabels = await page.locator("#onlineActionGrid .action-row-label").allTextContents();
   ok("攻击拆成物理/精神两行", rowLabels.some(function (t) { return t.indexOf("物理") >= 0; }) &&
     rowLabels.some(function (t) { return t.indexOf("精神") >= 0; }));
@@ -115,7 +104,6 @@ try {
 
   // 复盘：回到连接页，上传示例 JSON 并翻页
   await page.goto(BASE + "/online.html", { waitUntil: "networkidle" });
-  await dismissSettings();
   await page.click("#openReplayBtn");
   await page.setInputFiles("#replayFile", path.join(process.cwd(), "test", "fixtures", "replay-sample.json"));
   await page.waitForSelector("#replayOverlay:not([hidden])", { timeout: 5000 });

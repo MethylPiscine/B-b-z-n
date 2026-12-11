@@ -14,6 +14,31 @@ function makeGame(players) {
 }
 
 function p(state, id) { return Engine.getPlayer(state, id); }
+
+test("吸到蓄力受到 6 点伤害，存活也会打断蓄力", () => {
+  const s = makeGame([{}, { hp: 10 }]);
+  Object.assign(p(s, "p1"), { hasFist: true, fistsReceived: 1 });
+  Engine.resolveRound(s, [act("chargeFist"), act("absorb", "p1")]);
+  assert.equal(p(s, "p2").hp, 4);
+  assert.equal(p(s, "p1").chargedRound, null);
+  assert.equal(p(s, "p1").hasFist, true);
+});
+
+test("蓄力和出拳路径的拳风按来源叠加", () => {
+  for (const [actions, hp] of [
+    [[act("chargeFist"), act("punch", "p1"), act("noop"), act("absorb", "p1")], 15],
+    [[act("punch", "p3"), act("punch", "p3"), act("noop"), act("absorb", "p3")], 12],
+    [[act("punch", "p3"), act("noop"), act("noop"), act("absorb", "p1")], 21]
+  ]) {
+    const s = makeGame(Array.from({ length: 4 }, () => ({ hp: 30 })));
+    s.round = 2;
+    for (const player of s.players.slice(0, 2)) {
+      Object.assign(player, { hasFist: true, fistsReceived: 1, chargedRound: 1 });
+    }
+    Engine.resolveRound(s, actions);
+    assert.equal(p(s, "p4").hp, hp);
+  }
+});
 for (const [ruleset, cap] of [["standard", 25], ["melee", 6]]) {
   test(ruleset + "：第 25 回合完整结算，按血量决胜，淘汰者保留名次", () => {
     const s = Engine.createGame({ ruleset, players: [{ zan: 99 }, { hp: 4 }, { hp: 1 }] });
@@ -80,6 +105,24 @@ test("结界：完全抵御核弹", function () {
   assert.equal(p(s, "p1").zan, 0);
 });
 
+test("闪避花 1 攒，挡点、枪、火球、嘲讽，但挡不住刀和海啸", () => {
+  for (const [attack, hp] of [["dian",6], ["qiang",6], ["fireball",6], ["taunt",6], ["dao",4], ["haixiao",0]]) {
+    const s = makeGame([{zan:3}, {zan:1}]);
+    Engine.resolveRound(s, [act(attack), act("flash")]);
+    assert.equal(p(s, "p2").hp, hp, attack);
+    assert.equal(p(s, "p2").zan, 0, attack);
+  }
+});
+
+test("结界只需 3 攒，攒不足时不可用", () => {
+  const s = makeGame([{zan:2}, {zan:3}]);
+  assert.ok(!Engine.getLegalActions(s, "p1").some(a => a.type === "barrier"));
+  assert.equal(Engine.getLegalActions(s, "p2").find(a => a.type === "barrier").cost, 3);
+  Engine.resolveRound(s, [act("fireball"), act("barrier")]);
+  assert.equal(p(s, "p2").hp, 6);
+  assert.equal(p(s, "p2").zan, 0);
+});
+
 test("反弹：核弹被反弹，反弹者死亡，攻击者受原伤害", function () {
   const s = makeGame([{ zan: 6 }, { zan: 1 }]);
   Engine.resolveRound(s, [act("nuke"), act("reflect")]);
@@ -100,7 +143,7 @@ test("摄神 vs 重锤：部分抵消，摄神使用者 0 伤害，重锤使用�
   Engine.resolveRound(s, [act("sheshen"), act("chui"), act("noop")]);
   assert.equal(p(s, "p1").hp, 6, "摄神使用者不受重锤伤害");
   assert.equal(p(s, "p2").hp, 2, "重锤使用者受 4 点");
-  assert.equal(p(s, "p2").pendingFlaw, 1, "部分命中的摄神仍赋予破绽");
+  assert.equal(p(s, "p2").pendingFlaw, 0, "部分命中的摄神只造成伤害");
   assert.equal(p(s, "p3").hp, 7, "第三人受到两次攻击：18 + 15");
 });
 

@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#670975">
+  <meta name="theme-color" content="#f6f1e7">
   <title>波波攒 · 联机房间</title>
   <link rel="stylesheet" href="css/style.css">
   <style>
@@ -179,11 +179,11 @@
 
     <!-- 对局 -->
     <section id="gameScreen" class="online-screen" hidden>
-      <div style="width:100%">
+      <div class="online-game-content">
         <div class="online-roundbar">
           <div class="round-label">
             <span class="round-kicker">ROOM</span>
-            <span id="gameRoomCode" class="room-code">----</span>
+            <span id="gameRoomCode" class="room-code">----</span> <span id="gameRuleset"></span>
           </div>
           <div style="display:flex;gap:10px;align-items:center">
             <button id="onlineSaveTopBtn" class="ghost-btn" type="button" hidden>保存</button>
@@ -191,11 +191,12 @@
             <button id="onlineNextRoundBtn" class="ghost-btn" type="button" hidden>下一回合</button>
             <button id="onlineSpectatorExitBtn" class="ghost-btn danger-btn" type="button" hidden>退出观战</button>
             <button id="adminToggleBtn" class="ghost-btn" type="button" hidden>管理员模式</button>
+
           </div>
         </div>
 
         <div class="game-stage-head online-stage-head">
-          <span class="game-stage-title" id="onlineRoundHeading">第 1 回合</span>
+          <h2 class="game-stage-title" id="onlineRound">第 1 回合</h2>
           <span id="onlinePhase" class="phase-pill">选择操作</span>
         </div>
 
@@ -266,6 +267,7 @@
         <span class="overlay-note">后倒下的人更接近胜利。</span>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button id="onlineRevealExitBtn" class="ghost-btn" type="button" hidden>退出观战</button>
+          <span class="overlay-note" id="onlineRevealSlogan" hidden></span>
           <button id="onlineRevealBtn" class="primary-btn" type="button">继续</button>
         </div>
       </div>
@@ -336,11 +338,13 @@
   </div>
 
   <script src="js/engine.js"></script>
+  <script src="js/skill-catalog.js"></script>
   <script src="js/board-circle.js"></script>
   <script src="js/settings-ui.js"></script>
   <script src="js/skill-tooltip.js"></script>
   <script src="js/hotkeys.js"></script>
   <script src="js/replay.js"></script>
+  <script src="js/reveal-slogans.js"></script>
   <script src="js/online.js"></script>
 </body>
 </html>

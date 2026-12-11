@@ -40,135 +40,136 @@
   const ACTIONS = {
     zan: {
       id: "zan", name: "攒", category: "zan", cost: 0, speed: 13,
-      brief: "+1 攒 · 挡海啸", desc: "获得 1 个攒。攒类可以完全抵御海啸。"
+      brief: "+1 攒", desc: "获得 1 个攒。"
     },
     zan10: {
       id: "zan10", name: "十攒", category: "zan", cost: 0, speed: 13,
-      brief: "+10 攒 · 后置破绽", desc: "获得 10 个攒，并获得后置 1 回合破绽。"
+      brief: "+10 攒 · 获得 破绽", desc: "获得 10 个攒，并获得后置 1 回合破绽。"
     },
     zanInf: {
       id: "zanInf", name: "无限攒", category: "zan", cost: 0, speed: 13,
-      brief: "无限攒 · 后置破绽 3", desc: "获得无限攒：之后使用技能不消耗攒；并获得后置 3 回合破绽。"
+      brief: "无限攒 · 获得 破绽 3", desc: "获得 无限攒：之后使用技能不消耗攒；并获得后置 3 回合破绽。"
     },
     dian: {
       id: "dian", name: "点", category: "attack", cost: 0, speed: 11, damage: 1, target: "enemy",
-      brief: "1 伤害", desc: "对单体造成 1 点伤害。若被“吸”吸走，改为对吸的使用者造成 12 点伤害。"
+      brief: "单体 1", desc: "不消耗攒，对单体造成 1 点伤害；若被“吸”吸走，吸的使用者会受到反噬，造成 12 点伤害。"
     },
     dao: {
       id: "dao", name: "刀", category: "attack", cost: 1, speed: 1, damage: 2, target: "enemy",
-      brief: "2 伤害 · 最先结算", desc: "对单体造成 2 点伤害。致命伤在刀轮结束时确认死亡，取消全部后续行动。"
+      brief: "单体 2", desc: "消耗 1 个攒，对单体造成 2 点伤害。"
     },
-    buyFist: { id: "buyFist", name: "购拳", icon: "👊", category: "special", cost: 1, speed: 12,
-      brief: "购买一拳 · 可被吸", desc: "整局获得过一拳就不能再购拳。吸到第二拳会死亡且吸取失效。" },
+    buyFist: { id: "buyFist", name: "购拳", icon: "✊", category: "special", cost: 1, speed: 12,
+      brief: "购买一拳", desc: "消耗 1 个攒，获得未蓄力的一拳。整局获得过一拳就不能再购拳。吸到第二拳会受到无限伤害。" },
     chargeFist: { id: "chargeFist", name: "蓄力", icon: "💪", category: "special", cost: 0, speed: 0,
-      brief: "持拳蓄力", desc: "蓄力成功后，下一回合可出拳。若有人吸向你，吸取者死亡，本次蓄力失效；你保留拳，可重新蓄力。" },
+      brief: "持拳蓄力", desc: "持拳时可蓄力，也可连续蓄力。蓄力成功后，下一回合可出拳。若有人吸向你，本次蓄力被打断，你保留一拳；吸取者受到此来源的 6 点拳风伤害。" },
     punch: { id: "punch", name: "出拳", icon: "👊", category: "attack", cost: 0, speed: 1.5, damage: 18, target: "enemy",
-      brief: "消耗一拳 · 18 伤害", desc: "双方互相出拳时两拳抵消。吸到路径者死亡。高防、遁地、结界可挡。" },
+      brief: "单体 18", desc: "消耗蓄力成功的一拳，对单体造成 18 点伤害。吸取出拳者或出拳目标时，吸取者每经过一条出拳路径受到 9 点拳风伤害。不同来源的拳风伤害叠加。" },
     taunt: { id: "taunt", name: "嘲讽", icon: "🙌", category: "attack", cost: 2, speed: 10, damage: 6, target: "enemy",
-      brief: "精神攻击 · 与枪互攻时反制", desc: "攒类可防，可被吸改向。与枪互攻时枪手受到 2 点伤害。" },
+      brief: "单体 6", desc: "消耗 2 个攒，对单体造成 6 点伤害。" },
     qiang: {
       id: "qiang", name: "枪", category: "attack", cost: 1, speed: 10, damage: 6, target: "enemy",
-      brief: "6 伤害", desc: "对单体造成 6 点伤害。3 人以上时，可消耗 2 个攒同时打两个目标。"
+      brief: "单体 6", desc: "消耗 1 个攒，对单体造成 6 点伤害。若敌人≥2 时，可一次消耗 2 个攒，同时攻击两个敌人。"
     },
     fireball: {
       id: "fireball", name: "火球", category: "attack", cost: 2, speed: 9, damage: 12, target: "enemy",
-      brief: "12 伤害", desc: "对单体造成 12 点伤害。"
+      brief: "单体 12", desc: "消耗 2 个攒，对单体造成 12 点伤害。"
     },
     haixiao: {
       id: "haixiao", name: "海啸", category: "attack", cost: 3, speed: 9,
       damageGroup: 6, damageSingle: 12, target: "all",
-      brief: "群体 6 · 单体 12", desc: "消耗 3 个攒攻击敌人：敌人≥2 时造成全体 6 点伤害，只剩 1 名敌人时造成单体 12 点伤害。只有攒类能完全抵御海啸。"
+      brief: "群体 6 · 单体 12", desc: "消耗 3 个攒，攻击敌人：对全体造成 6 点伤害；若只剩 1 名敌人，额外造成 6 点伤害。"
     },
     chui: {
       id: "chui", name: "重锤", category: "attack", cost: 4, speed: 7,
       damageGroup: 15, damageSingle: 21, target: "all",
-      brief: "群体 15 · 单体 21", desc: "消耗 4 个攒攻击敌人：敌人≥2 时全体 15 点，只剩 1 名敌人时单体 21 点。高防、遁地可完全抵御。"
+      brief: "群体 15 · 单体 21", desc: "消耗 4 个攒，攻击敌人：对全体造成 15 点伤害；若只剩 1 名敌人，额外造成 6 点伤害。"
     },
     sheshen: {
       id: "sheshen", name: "摄神", category: "attack", cost: 5, speed: 7,
       damageGroup: 18, damageSingle: 24, target: "all",
-      brief: "群体 18 · 单体 24 · 后置破绽", desc: "消耗 5 个攒攻击敌人：敌人≥2 时全体 18 点，只剩 1 名敌人时单体 24 点；并赋予后置 1 回合破绽。若目标有正向 Buff（无限攒），改为清除其正向 Buff。希望人没事会取消本回合的摄神，摄神使用者反噬受到后置 1 回合破绽。与重锤同速；若相遇，摄神使用者不受重锤伤害，重锤使用者受 4 点伤害。"
+      brief: "群体 18 · 单体 24 · 可能反噬", desc: "消耗 5 个攒，对全体敌人造成 18 点伤害。只剩 1 名敌人时额外造成 6 点伤害。若有人使用希望人没事，摄神使用者反噬，本回合沉默并获得后置 1 回合破绽。"
     },
     nuke: {
       id: "nuke", name: "核弹", category: "attack", cost: 6, speed: 5,
       damageGroup: 27, damageSingle: 36, target: "all",
-      brief: "群体 27 · 单体 36", desc: "消耗 6 个攒攻击敌人：敌人≥2 时全体 27 点，只剩 1 名敌人时单体 36 点。遁地可完全抵御。"
+      brief: "群体 27 · 单体 36", desc: "消耗 6 个攒，攻击敌人：对全体造成 27 点伤害；若只剩 1 名敌人，额外造成 9 点伤害。"
     },
     defense: {
       id: "defense", name: "防御", category: "defense", cost: 0, speed: 0,
-      brief: "挡点 / 枪 / 火球", desc: "完全抵御点、枪、火球。"
+      brief: "抵挡 点 / 枪 / 火球", desc: "不消耗攒，抵挡点、枪、火球。"
     },
     reflect: {
       id: "reflect", name: "反弹", category: "defense", cost: 1, speed: 0,
-      brief: "反制点 / 枪 / 火球 / 核弹 / 重锤",
-      desc: "完全抵御点；完全反弹枪（对方受 6）；部分反弹火球（自己受 3，对方受 9）；也可以反弹核弹/重锤（对方受原伤害，但反弹者依然死亡）。"
+      brief: "反制 枪 / 火球 / 重锤 / 核弹",
+      desc: "消耗 1 个攒。反弹枪时对方受 6 点伤害。反弹火球时自己受 3 点、对方受 9 点。反弹核弹或重锤时，对方受原伤害，反弹者依然死亡。"
     },
     dodge: {
       id: "dodge", name: "遁地", category: "defense", cost: 2, speed: 0,
-      brief: "挡点 / 枪 / 火 / 重锤 / 核弹", desc: "完全抵御点、枪、火球、重锤、核弹、出拳。"
+      brief: "抵挡 点 / 枪 / 火球 / 重锤 / 核弹 / 出拳", desc: "消耗 2 个攒，抵挡 点、枪、火球、重锤、核弹、出拳。"
     },
     gaofang: {
       id: "gaofang", name: "高防", category: "defense", cost: 1, speed: 0,
-      brief: "挡重锤 / 出拳", desc: "完全抵御重锤和出拳。"
+      brief: "抵挡 重锤 / 出拳", desc: "消耗 1 个攒，抵挡 重锤、出拳。"
     },
     wave: {
       id: "wave", name: "波", category: "defense", cost: 0, speed: 0,
-      brief: "挡刀", desc: "完全抵御刀。"
+      brief: "抵挡 刀", desc: "不消耗攒，抵挡刀。"
     },
     xiwang: {
       id: "xiwang", name: "希望人没事", category: "defense", cost: 1, speed: 0,
-      brief: "全场取消摄神", desc: "场上只要有一人使用，摄神取念在本回合被取消（不产生伤害/破绽），摄神使用者反噬受到后置 1 回合破绽。"
+      brief: "抵挡 摄神 · 全体", desc: "消耗 1 个攒。场上只要有一人使用，摄神使用者就会反噬，本回合沉默并获得后置 1 回合破绽。"
     },
     closure: {
       id: "closure", name: "封闭", category: "defense", cost: 1, speed: 0,
-      brief: "挡精神 / 破绽 · 每次判定 +1 攒",
-      desc: "进入 1 回合封闭状态：完全抵御精神类攻击（摄神、海啸、嘲讽）和破绽等 debuff；每遭受一次精神攻击判定，获得 1 个攒。封闭不能被吸。"
+      brief: "抵挡 嘲讽 / 海啸 / 摄神 · 判定 +1 攒",
+      desc: "消耗 1 个攒，抵挡嘲讽、摄神、海啸。每遭受一次精神攻击判定，获得 1 个攒。"
     },
     barrier: {
-      id: "barrier", name: "结界", category: "defense", cost: 4, speed: 0,
-      brief: "1 回合无敌",
-      desc: "进入 1 回合无敌状态：完全抵御任何攻击和 debuff。"
+      id: "barrier", name: "结界", category: "defense", cost: 3, speed: 0,
+      brief: "获得 无敌",
+      desc: "消耗 3 个攒，抵挡所有攻击。"
+    },
+    flash: {
+      id: "flash", name: "闪避", category: "defense", cost: 1, speed: 0,
+      brief: "抵挡 点 / 枪 / 火球 / 嘲讽",
+      desc: "消耗 1 个攒，抵挡点、枪、火球、嘲讽。"
     },
     absorb: {
       id: "absorb", name: "吸", category: "special", cost: 0, speed: 2, target: "enemy",
-      brief: "偷招 / 改道", desc: "指定一名玩家，吸取其本回合的攒类、点、枪、火球、自爆，或把以该玩家为目标的点 / 枪 / 火球改到自己身上。"
+      brief: "偷招 / 改道 / 可能反噬", desc: "指定一名玩家。均分其攒类或购拳资源，接过其自爆，或改道与其相关的点、枪、火球、嘲讽。若这四种攻击都未选中该玩家，可取消其海啸或反弹，并各自存入临时槽。临时技能可在以后某回合免费使用一次，也会被新存入的技能覆盖。吸到蓄力或出拳路径时受到拳风。"
+    },
+    useTemporary: {
+      id: "useTemporary", name: "临时槽", category: "special", cost: 0, speed: 99,
+      brief: "免费使用一次", desc: "使用临时槽中存放的技能，消耗本回合的出招机会。"
     },
     selfdestruct: {
       id: "selfdestruct", name: "自爆", category: "special", cost: 0, speed: 4,
-      brief: "自己倒下 · 邻位 3 伤害", desc: "对自己造成无限伤害，对空间上相邻的玩家各造成 3 点伤害。双人局只对对手造成 3 点伤害。"
+      brief: "自己 ∞ · 邻位 3", desc: "不消耗攒，对自己造成无限伤害。对相邻玩家各造成 3 点伤害，双人局只会伤到对手。"
     },
     noop: {
       id: "noop", name: "无行动", category: "special", cost: 0, speed: 99,
-      brief: "跳过", desc: "本回合什么都不做。"
-    },
-    technicalExplosion: {
-      id: "technicalExplosion", name: "技术性爆炸", category: "special", cost: 0, speed: -1,
-      brief: "立刻出局",
-      desc: "选中当前不可用的技能或把单体技能指向已阵亡玩家后确认触发。自身立即出局，不造成邻位伤害。"
+      brief: "“岿然不动”", desc: "本回合什么都不做。"
     }
   };
 
   const ACTION_LIST = Object.values(ACTIONS);
   const ACTION_IDS = Object.keys(ACTIONS);
-  const UI_ORDER = [
-    "zan", "zan10", "zanInf",
-    "dian", "dao", "qiang", "fireball", "chui", "nuke", "haixiao", "sheshen",
-    "defense", "reflect", "dodge", "gaofang", "wave", "xiwang", "closure", "barrier",
-    "absorb", "selfdestruct", "noop", "buyFist", "chargeFist", "punch", "taunt"
-  ];
-  const DEFENSE_TYPES = new Set(["defense", "reflect", "dodge", "gaofang", "wave", "xiwang", "closure", "barrier"]);
+  const DEFENSE_TYPES = new Set(["defense", "reflect", "dodge", "gaofang", "wave", "xiwang", "closure", "barrier", "flash"]);
   const MENTAL_ATTACKS = new Set(["sheshen", "haixiao", "taunt"]);
-  const DEBUFF_ATTACKS = new Set(["sheshen"]);
+  const DEBUFF_ATTACKS = new Set();
 
-  /* 技能选择页的四行分组（ver AI 修正） */
   const ACTION_GROUPS = [
-    { key: "zan", name: "攒类", types: ["zan", "zan10", "zanInf"] },
-    { key: "attackPhysical", name: "攻击类 · 物理", types: ["dian", "dao", "qiang", "fireball", "chui", "nuke", "punch"] },
-    { key: "attackMental", name: "攻击类 · 精神", types: ["haixiao", "sheshen", "taunt"] },
-    { key: "defense", name: "防御类（物理 / 精神 / 全能）", types: ["defense", "reflect", "dodge", "gaofang", "wave", "xiwang", "closure", "barrier"] },
+    { key: "zan", name: "攒类", desc: "获得一定数量的攒，并抵挡嘲讽和海啸。", types: ["zan", "zan10", "zanInf"] },
+    { key: "attackPhysical", name: "攻击类 · 物理", desc: "进行物理攻击。", types: ["dian", "dao", "qiang", "fireball", "chui", "nuke", "punch"] },
+    { key: "attackMental", name: "攻击类 · 精神", desc: "进行精神攻击。", types: ["taunt", "haixiao", "sheshen"] },
+    { key: "defensePhysical", name: "防御类 · 物理", desc: "抵挡物理攻击。", types: ["wave", "defense", "reflect", "gaofang", "dodge"] },
+    { key: "defenseMental", name: "防御类 · 精神", desc: "抵挡精神攻击。", types: ["closure", "xiwang"] },
+    { key: "defenseOther", name: "防御类 · 其它", desc: "抵挡混合攻击。", types: ["flash", "barrier"] },
     { key: "utility", name: "功能类", types: ["buyFist", "chargeFist", "absorb", "selfdestruct", "noop"] }
   ];
+  const UI_ORDER = ACTION_GROUPS.flatMap(group => group.types);
   const SINGLE_TARGET_ATTACKS = new Set(["dian", "qiang", "fireball", "taunt"]);
+  const STORABLE_SKILLS = new Set(["haixiao", "reflect"]);
   const AOE_ATTACKS = new Set(["haixiao", "chui", "sheshen", "nuke"]);
   const ATTACK_TYPES = new Set(["dian", "dao", "qiang", "fireball", "chui", "nuke", "sheshen", "haixiao"]);
   const ZAN_TYPES = new Set(["zan", "zan10", "zanInf"]);
@@ -240,6 +241,7 @@
       hasFist: false,
       fistsReceived: 0,
       chargedRound: null,
+      temporarySkill: null,
       alive: true,
       defense: null,
       deathRound: null,
@@ -363,6 +365,7 @@
     push("xiwang");
     push("closure");
     push("barrier");
+    push("flash");
 
     // 特殊类
     push("absorb");
@@ -370,6 +373,15 @@
     push("noop");
 
     for (const type of ["buyFist", "chargeFist", "punch", "taunt"]) push(type);
+    if (STORABLE_SKILLS.has(p.temporarySkill) && allowedInRuleset(state.ruleset, p.temporarySkill)) {
+      const stored = ACTIONS[p.temporarySkill];
+      options.push({
+        type: "useTemporary", name: "临时" + stored.name, category: stored.category,
+        cost: 0, baseCost: 0, speed: stored.speed, storedType: stored.id,
+        brief: ACTIONS.useTemporary.brief, desc: stored.desc,
+        needsTarget: false, needsTwoTargets: false, dual: false, order: UI_ORDER.length
+      });
+    }
     return options;
   }
 
@@ -389,6 +401,11 @@
         playerId: p.id
       });
       return fallback;
+    }
+
+    if (raw.type === "useTemporary") {
+      if (!STORABLE_SKILLS.has(p.temporarySkill) || !allowedInRuleset(state.ruleset, p.temporarySkill)) return fallback;
+      return { ...fallback, type: p.temporarySkill, fromTemporary: true };
     }
 
     const def = ACTIONS[raw.type];
@@ -427,16 +444,6 @@
     } else if (def.target === "enemy") {
       target = raw.target;
       if (!target && others.length === 1) target = others[0];
-      const targetPlayer = target ? getPlayer(state, target) : null;
-      if (targetPlayer && !targetPlayer.alive) {
-        log.push({
-          tier: "technicalExplosion", kind: "warn",
-          text: p.name + " 将「" + def.name + "」指向已阵亡的 " + targetPlayer.name +
-            "，触发技术性爆炸。",
-          playerId: p.id, targetId: targetPlayer.id
-        });
-        return { type: "technicalExplosion", cost: 0, target: null, targets: null, dual: false };
-      }
       if (!target || others.indexOf(target) < 0) {
         log.push({
           tier: "declare", kind: "warn",
@@ -556,13 +563,6 @@
     const actions = state.players.map(function (p, i) {
       return normalizeAction(state, p, (rawActions || [])[i], log);
     });
-    const technicalExplosionIds = new Set();
-    actions.forEach(function (action, index) {
-      if (action.type === "technicalExplosion") technicalExplosionIds.add(state.players[index].id);
-    });
-    const battleAliveIds = new Set(Array.from(aliveStartIds).filter(function (id) {
-      return !technicalExplosionIds.has(id);
-    }));
     const actionById = new Map();
     state.players.forEach(function (p, i) { actionById.set(p.id, actions[i]); });
     function actionOf(id) {
@@ -577,6 +577,7 @@
 
       if (a.type === "chargeFist") p.chargedRound = state.round;
       if (a.type === "punch") p.hasFist = false;
+      if (a.fromTemporary) p.temporarySkill = null;
       if (DEFENSE_TYPES.has(a.type)) p.defense = a.type;
       if (a.cost > 0 && !p.infinity) {
         p.zan = Math.max(0, p.zan - a.cost);
@@ -584,7 +585,9 @@
 
       const def = ACTIONS[a.type];
       let text;
-      if (a.type === "noop") {
+      if (a.fromTemporary) {
+        text = p.name + " 使用临时槽中的「" + def.name + "」。";
+      } else if (a.type === "noop") {
         text = p.name + " 无行动。";
       } else if (DEFENSE_TYPES.has(a.type)) {
         text = p.name + " 声明「" + def.name + "」。";
@@ -639,17 +642,22 @@
     });
     commitDamage(state, damage, "dao", 1, log);
 
-    const windTargets = new Set();
+    const windTargets = new Map();
     for (const p of alivePlayers(state)) {
       const a = actionOf(p.id);
-      if (a.type === "chargeFist" || a.type === "punch") windTargets.add(p.id);
-      if (a.type === "punch") windTargets.add(a.target);
+      if (a.type === "chargeFist") addDamage(windTargets, p.id, 6);
+      if (a.type === "punch") {
+        addDamage(windTargets, p.id, 9);
+        addDamage(windTargets, a.target, 9);
+      }
     }
+    damage = new Map();
     for (const p of alivePlayers(state)) {
       const a = actionOf(p.id);
       if (a.type === "absorb" && windTargets.has(a.target)) {
-        markDead(state, p, 1.25);
-        log.push({ tier: "fistWind", kind: "death", playerId: p.id, text: p.name + " 吸到拳风，直接死亡。" });
+        const windDamage = windTargets.get(a.target);
+        addDamage(damage, p.id, windDamage);
+        log.push({ tier: "fistWind", kind: "absorb", playerId: p.id, text: p.name + " 吸到拳风，受到 " + windDamage + " 点伤害。" });
         const target = getPlayer(state, a.target);
         if (actionOf(target.id).type === "chargeFist" && target.chargedRound === state.round) {
           target.chargedRound = null;
@@ -657,6 +665,7 @@
         }
       }
     }
+    commitDamage(state, damage, "fistWind", 1.25, log);
     damage = new Map();
     for (const p of alivePlayers(state)) {
       const a = actionOf(p.id);
@@ -746,6 +755,29 @@
       });
     });
 
+    // 拦截条件看单体攻击声明的原目标。未抢走技能时，吸仍正常改道。
+    const attackedTargets = new Set(baseEvents.map(event => event.targetId));
+    const stolenSkillUsers = new Set();
+    for (const edge of absorbEdges) {
+      const skill = actionOf(edge.targetId).type;
+      if (!STORABLE_SKILLS.has(skill) || attackedTargets.has(edge.targetId)) continue;
+      const absorber = getPlayer(state, edge.absorberId);
+      absorber.temporarySkill = skill;
+      stolenSkillUsers.add(edge.targetId);
+      log.push({
+        tier: "absorbAttack", kind: "absorb", playerId: absorber.id, targetId: edge.targetId,
+        text: absorber.name + " 获得临时「" + ACTIONS[skill].name + "」，可在后续回合免费使用一次。"
+      });
+    }
+    for (const id of stolenSkillUsers) {
+      const player = getPlayer(state, id);
+      if (player.defense === "reflect") player.defense = null;
+      log.push({
+        tier: "absorbAttack", kind: "warn", playerId: id,
+        text: player.name + " 的「" + ACTIONS[actionOf(id).type].name + "」被吸走，本回合取消。"
+      });
+    }
+
     const attackEvents = [];
     baseEvents.forEach(function (ev) {
       const absorbers = absorbEdges.filter(function (edge) {
@@ -824,14 +856,14 @@
 
     /* ---------- 核弹 / 摄神 / 重锤 / 海啸 / 火球 / 枪 / 点 ---------- */
     function aoeFormOf(id) {
-      const enemyCount = battleAliveIds.has(id) ? battleAliveIds.size - 1 : battleAliveIds.size;
+      const enemyCount = aliveStartIds.has(id) ? aliveStartIds.size - 1 : aliveStartIds.size;
       return enemyCount <= 1 ? "single" : "group";
     }
     const aoeActions = [];
     state.players.forEach(function (p) {
       if (!p.alive) return;
       const a = actionOf(p.id);
-      if (AOE_ATTACKS.has(a.type)) {
+      if (AOE_ATTACKS.has(a.type) && !stolenSkillUsers.has(p.id)) {
         aoeActions.push({ attackerId: p.id, type: a.type });
       }
     });
@@ -844,10 +876,22 @@
       { key: "dian", types: ["dian"], speed: 11, name: "点" }
     ].forEach(function (tier) {
       const tierDamage = new Map();
-      const sheshenHits = [];
-
       // 本速度轮里的高级攻击 / 单体攻击
-      const aoeTierEvents = aoeActions.filter(function (ev) { return tier.types.indexOf(ev.type) >= 0; });
+      const hope = tier.types.includes("sheshen") &&
+        state.players.some(p => p.alive && p.defense === "xiwang");
+      const aoeTierEvents = aoeActions.filter(function (ev) {
+        if (!tier.types.includes(ev.type)) return false;
+        if (!hope || ev.type !== "sheshen") return true;
+        const caster = getPlayer(state, ev.attackerId);
+        if (caster.alive) {
+          caster.pendingFlaw += 1;
+          log.push({
+            tier: tier.key, kind: "block", playerId: caster.id,
+            text: caster.name + " 的摄神遭到反噬，本回合沉默，获得后置 1 回合破绽。"
+          });
+        }
+        return false;
+      });
       const tierEvents = attackEvents.filter(function (ev) { return tier.types.indexOf(ev.type) >= 0; });
       const aoeSingleForm = aoeTierEvents.length > 0 &&
         aoeFormOf(aoeTierEvents[0].attackerId) === "single";
@@ -929,8 +973,7 @@
       }
 
       /* --- 全体攻击：核弹 / 摄神 / 重锤 / 海啸 --- */
-      aoeActions.forEach(function (ev) {
-        if (tier.types.indexOf(ev.type) < 0) return;
+      aoeTierEvents.forEach(function (ev) {
         if (cancelledAoe.has(ev)) return;
         const attacker = getPlayer(state, ev.attackerId);
         if (!attacker || !attacker.alive) {
@@ -942,22 +985,6 @@
             });
           }
           return;
-        }
-
-        // 摄神：场上只要有一个活着的“希望人没事”，本回合摄神被取消
-        if (ev.type === "sheshen") {
-          const hope = state.players.some(function (p) {
-            return p.alive && p.defense === "xiwang";
-          });
-          if (hope) {
-            attacker.pendingFlaw += 1;
-            log.push({
-              tier: tier.key, kind: "block",
-              text: "场上有人使用了「希望人没事」，本回合的摄神被取消，" + attacker.name + " 反噬受到后置 1 回合破绽。",
-              playerId: attacker.id
-            });
-            return;
-          }
         }
 
         const isSheshen = ev.type === "sheshen";
@@ -991,7 +1018,7 @@
             return;
           }
 
-          // 封闭：挡精神/破绽，每次精神判定 +1 攒
+          // 封闭：每次抵挡精神攻击获得 1 攒。
           if (MENTAL_ATTACKS.has(ev.type) && target.defense === "closure") {
             const gained = gainZan(state, target, 1);
             log.push({
@@ -1095,9 +1122,6 @@
             playerId: attacker.id, targetId: target.id
           });
 
-          if (isSheshen) {
-            sheshenHits.push({ attackerId: attacker.id, targetId: target.id });
-          }
         });
       });
 
@@ -1139,7 +1163,8 @@
 
         if (ev.type === "taunt") {
           if (target.defense === "closure") gainZan(state, target, 1);
-          const blocked = target.defense === "closure" || ZAN_TYPES.has(actionOf(target.id).type);
+          const blocked = target.defense === "closure" || target.defense === "flash" ||
+            ZAN_TYPES.has(actionOf(target.id).type);
           if (!blocked) addDamage(tierDamage, target.id, ev.damage);
           log.push({ tier: tier.key, kind: blocked ? "block" : "attack", playerId: target.id,
             text: target.name + (blocked ? " 挡下了嘲讽。" : " 被嘲讽命中。") });
@@ -1170,7 +1195,7 @@
         }
 
         const def = target.defense;
-        if (def === "defense" || def === "dodge") {
+        if (def === "defense" || def === "dodge" || def === "flash") {
           log.push({
             tier: tier.key, kind: "block",
             text: target.name + " 的「" + ACTIONS[def].name + "」挡下了 " + attacker.name + " 的" + tier.name + "。",
@@ -1180,14 +1205,6 @@
         }
 
         if (def === "reflect") {
-          if (ev.type === "dian") {
-            log.push({
-              tier: tier.key, kind: "block",
-              text: target.name + " 的「反弹」完全抵消了点。",
-              playerId: target.id
-            });
-            return;
-          }
           if (ev.type === "qiang") {
             addDamage(tierDamage, attacker.id, 6);
             log.push({
@@ -1219,26 +1236,6 @@
 
       commitDamage(state, tierDamage, tier.key, tier.speed, log);
 
-      /* --- 摄神后续：清正向 Buff 或赋予后置破绽 --- */
-      sheshenHits.forEach(function (hit) {
-        const target = getPlayer(state, hit.targetId);
-        if (!target || !target.alive) return;
-        if (target.infinity) {
-          target.infinity = false;
-          log.push({
-            tier: "sheshen", kind: "warn",
-            text: target.name + " 的无限攒被摄神清除（不赋予破绽）。",
-            playerId: target.id
-          });
-        } else {
-          target.pendingFlaw += 1;
-          log.push({
-            tier: "sheshen", kind: "warn",
-            text: target.name + " 被摄神赋予后置 1 回合破绽。",
-            playerId: target.id
-          });
-        }
-      });
     });
 
     /* ---------- 吸（攒） ---------- */
@@ -1246,13 +1243,19 @@
       if (actionOf(buyer.id).type !== "buyFist") continue;
       const recipients = absorbEdges.filter(edge => edge.targetId === buyer.id)
         .map(edge => getPlayer(state, edge.absorberId)).filter(p => p.alive);
+      const secondFistDamage = new Map();
       for (const p of recipients) {
         p.fistsReceived = (p.fistsReceived || 0) + 1;
-        if (p.fistsReceived >= 2) markDead(state, p, 12);
-        else p.hasFist = true;
-        log.push({ tier: "absorbZan", kind: p.alive ? "buff" : "death", playerId: p.id,
-          text: p.name + (p.alive ? " 获得一拳。" : " 整局第二次获得一拳，直接死亡。") });
+        if (p.fistsReceived >= 2) {
+          addDamage(secondFistDamage, p.id, Infinity);
+          log.push({ tier: "absorbZan", kind: "warn", playerId: p.id,
+            text: p.name + " 吸到整局第二拳，受到无限伤害。" });
+        } else {
+          p.hasFist = true;
+          log.push({ tier: "absorbZan", kind: "buff", playerId: p.id, text: p.name + " 获得一拳。" });
+        }
       }
+      commitDamage(state, secondFistDamage, "absorbZan", 12, log);
       // 吸取者在分配中死亡时，吸取失效。
       if (recipients.some(p => p.alive)) continue;
       buyer.fistsReceived = (buyer.fistsReceived || 0) + 1;
@@ -1377,7 +1380,7 @@
         return {
           playerId: p.id,
           type: a.type,
-          name: ACTIONS[a.type].name,
+          name: (a.fromTemporary ? "临时" : "") + ACTIONS[a.type].name,
           category: ACTIONS[a.type].category,
           target: a.target,
           targets: a.targets,

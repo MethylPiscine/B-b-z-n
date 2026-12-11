@@ -79,6 +79,7 @@
       if (root.BoBoZanBoard && frame.players.length) {
         root.BoBoZanBoard.render(board, frame.players, {
           round: frame.round || 0,
+          ruleset: data.ruleset,
           centerTitle: frame.round ? "第 " + frame.round + " 回合" : "开局",
           centerMode: "复盘",
           centerHint: "用下方按钮或进度条查看每一回合",

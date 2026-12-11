@@ -30,7 +30,7 @@
     closure: "🧱",
     barrier: "🔒",
     taunt: "🙌",
-    buyFist: "👊",
+    buyFist: "✊",
     chargeFist: "💪",
     punch: "👊"
   };
@@ -84,7 +84,11 @@
     clearTimeout(hideTimer);
     clearTimeout(touchTimer);
     currentCard = card;
-    const emoji = EMOJI[data.type] || "";
+    const type = data.storedType || data.type;
+    const custom = root.BoBoZanSkills?.getSkill(type);
+    const brief = custom?.brief ?? data.brief;
+    const desc = custom?.desc ?? data.desc;
+    const emoji = EMOJI[type] || "";
     const cost = data.cost === 0 ? "免费" : data.cost + " 攒";
     tip.innerHTML =
       '<div class="skill-tooltip-head">' +
@@ -92,8 +96,8 @@
         "<strong>" + escapeHtml(data.name) + "</strong>" +
         '<span class="skill-tooltip-cost">' + cost + "</span>" +
       "</div>" +
-      (data.brief ? '<div class="skill-tooltip-brief">' + escapeHtml(data.brief) + "</div>" : "") +
-      '<div class="skill-tooltip-desc">' + escapeHtml(data.desc || "") + "</div>" +
+      (brief ? '<div class="skill-tooltip-brief">' + escapeHtml(brief) + "</div>" : "") +
+      '<div class="skill-tooltip-desc">' + escapeHtml(desc || "") + "</div>" +
       (data.disabled ? '<div class="skill-tooltip-state">当前不可用</div>' : "");
     tip.hidden = false;
     tip.classList.add("is-visible");
@@ -133,7 +137,7 @@
       show(card, data);
       clearTimeout(touchTimer);
       touchTimer = setTimeout(hide, 2400);
-    });
+    }, { capture: true });
   }
 
   root.addEventListener("resize", function () {

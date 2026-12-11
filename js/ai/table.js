@@ -10,24 +10,18 @@
 })(globalThis, function (Engine) {
   "use strict";
 
-  const MAX_HP = 6;
-  const MAX_ZAN = 20;
-  const MAX_FLAW = 5;
-  const table = new Map();
-  let ready = false;
-  let loading = false;
-  let explicit = false;
+  const rulesVersion = "2026-12-11";
+  const fields = "hp,zan,flaw,pendingFlaw,infinity,hasFist,fistsReceived,charged";
+  const temporarySkills = [null, "haixiao", "reflect"];
+  const modes = ["standard", "melee"];
+  const tables = new Map();
   let temperature = 1;
 
-  function keyOf(state, aiId) {
-    const me = Engine.getPlayer(state, aiId);
-    if (!me) return null;
-    const opp = state.players.find(function (p) { return p.id !== aiId; });
-    if (!opp) return null;
-    return [
-      Math.min(MAX_HP, me.hp), Math.min(MAX_ZAN, me.zan), Math.min(MAX_FLAW, me.flaw || 0), me.pendingFlaw || 0, me.infinity ? 1 : 0,
-      Math.min(MAX_HP, opp.hp), Math.min(MAX_ZAN, opp.zan), Math.min(MAX_FLAW, opp.flaw || 0), opp.pendingFlaw || 0, opp.infinity ? 1 : 0
-    ].join(",");
+  function setTemperature(value) {
+    if (!Number.isFinite(value) || value < 1 || value > 3) {
+      throw new RangeError("出招温度范围为 1.0 至 3.0");
+    }
+    temperature = value;
   }
   const filenames = { standard: "cfr_strategy_full.json", melee: "cfr_strategy_melee.json" };
 
@@ -38,7 +32,12 @@
   }
 
   function stateKey(state, seat) {
-    return playerKey(state.players[seat], state.round).concat(playerKey(state.players[1-seat], state.round));
+    const mine = state.players[seat], theirs = state.players[1-seat];
+    const key = playerKey(mine, state.round).concat(playerKey(theirs, state.round));
+    if (state.ruleset !== "melee") {
+      for (const player of [mine, theirs]) key.push(Math.max(0, temporarySkills.indexOf(player.temporarySkill)));
+    }
+    return key;
   }
 
   // 保留旧版公开接口的十维键。
@@ -50,7 +49,8 @@
   }
 
   function metadata(ruleset) {
-    return { version: 2, rulesVersion, ruleset, fields, maxRounds: Engine.MAX_ROUNDS, maxZan: Engine.maxZan(ruleset) };
+    const format = ruleset === "standard" ? fields + ",temporarySelf,temporaryOpponent" : fields;
+    return { version: 2, rulesVersion, ruleset, fields: format, maxRounds: Engine.MAX_ROUNDS, maxZan: Engine.maxZan(ruleset) };
   }
 
   function restore(key, ruleset) {
@@ -58,17 +58,20 @@
     state.players.forEach((p, i) => {
       const [hp, zan, flaw, pendingFlaw, inf, held, received, charged] = key.slice(i * 8);
       Object.assign(p, { hp, zan, flaw, pendingFlaw, infinity: !!inf, hasFist: !!held,
-        fistsReceived: received, chargedRound: charged ? state.round - 1 : null });
+        fistsReceived: received, chargedRound: charged ? state.round - 1 : null,
+        temporarySkill: ruleset === "melee" ? null : temporarySkills[key[16 + i]] ?? null });
     });
     return state;
   }
 
   function validateKey(key, mode, legacy = false, cap = Engine.maxZan(mode)) {
     const width = legacy ? 5 : 8;
-    if (!Array.isArray(key) || key.length !== width * 2 ||
+    const keyWidth = width * 2 + (!legacy && mode === "standard" ? 2 : 0);
+    if (!Array.isArray(key) || key.length !== keyWidth ||
         !key.every(n => Number.isSafeInteger(n) && n >= 0)) {
-      throw new Error("key 应为 " + width * 2 + " 个非负整数");
+      throw new Error("key 应为 " + keyWidth + " 个非负整数");
     }
+    if (keyWidth === 18 && key.slice(16).some(n => n >= temporarySkills.length)) throw new Error("临时槽状态错误");
     for (const j of [0, width]) {
       const [hp, zan, flaw, pending, inf, held, received, charged] = key.slice(j);
       if (!hp || hp > 6 || zan > cap || flaw > 5 || inf > 1 ||
@@ -82,8 +85,9 @@
     const mode = legacy ? "standard" : data?.ruleset;
     if (!modes.includes(mode) || (expectedMode && expectedMode !== mode)) throw new Error("策略表与对局模式不匹配");
     const timed = data.version === 3;
-    if (!legacy && !(data.version === 2 && [rulesVersion,"2026-12-05"].includes(data.rulesVersion) && data.fields === fields) &&
-        !(timed && data.rulesVersion === rulesVersion && data.fields === fields + ",remaining" &&
+    const format = metadata(mode).fields;
+    if (!legacy && !(data.version === 2 && data.rulesVersion === rulesVersion && data.fields === format) &&
+        !(timed && data.rulesVersion === rulesVersion && data.fields === format + ",remaining" &&
           data.maxRounds === Engine.MAX_ROUNDS && data.maxZan === Engine.maxZan(mode))) {
       throw new Error("策略版本或状态键格式不兼容");
     }
@@ -91,21 +95,23 @@
   }
 
   function prepareImport(mode, legacy) {
+    const stateWidth = mode === "standard" ? 18 : 16;
     let timed, highest = 0;
     const next = new Map();
     const lengths = new Map();
     function add(entry) {
       const { key, avg } = entry || {};
       try {
-        const layered = !legacy && key?.length === 17;
+        const layered = !legacy && key?.length === stateWidth + 1;
         timed ??= layered;
-        if (timed !== layered || (timed && (!Number.isInteger(key[16]) || key[16]<1 || key[16]>Engine.MAX_ROUNDS)))
+        if (timed !== layered || (timed && (!Number.isInteger(key[stateWidth]) || key[stateWidth]<1 || key[stateWidth]>Engine.MAX_ROUNDS)))
           throw new Error("剩余回合错误");
-        validateKey(layered ? key.slice(0,16) : key, mode, legacy, layered ? Engine.maxZan(mode) : 25);
+        const stateKey = layered ? key.slice(0, stateWidth) : key;
+        validateKey(stateKey, mode, legacy, layered ? Engine.maxZan(mode) : 25);
         highest = Math.max(highest,key[1],key[legacy ? 6 : 9]);
-        const signature = key.slice(1, legacy ? 5 : 8).join(",");
+        const signature = key.slice(1, legacy ? 5 : 8).concat(stateWidth === 18 && !legacy ? key[16] : 0).join(",");
         if (!lengths.has(signature)) {
-          const state = restore(legacy ? [...key.slice(0,5),0,0,0,...key.slice(5),0,0,0] : key, mode);
+          const state = restore(legacy ? [...key.slice(0,5),0,0,0,...key.slice(5),0,0,0] : stateKey, mode);
           const options = Engine.getLegalActions(state, "p1");
           const sizes = [options.length];
           if (legacy) sizes.push(options.filter(o => !["taunt","buyFist"].includes(o.type)).length);
@@ -123,7 +129,7 @@
     }
     function commit(data) {
       if (next.size && timed !== (data.version === 3)) throw new Error("回合与策略版本不匹配");
-      const cap = legacy || data.rulesVersion === "2026-12-05" ? 20 : Engine.maxZan(mode);
+      const cap = legacy ? 20 : Engine.maxZan(mode);
       if (highest > cap) throw new Error("角色状态超出规则范围");
       if (!next.size) throw new Error("需要非空策略条目数组");
       tables.set(mode, { legacy, timed, rows: next });
@@ -249,35 +255,49 @@
     return isReady(mode);
   }
 
-    const weights = probs.map(function (weight) {
-      return Math.pow(Math.max(0, Number(weight) || 0), 1 / temperature);
-    });
-    let total = 0;
-    for (let i = 0; i < weights.length; i++) total += weights[i];
-    if (total <= 0) return null;
-    let roll = (rng || Math.random)() * total;
-    let idx = probs.length - 1;
-    for (let i = 0; i < probs.length; i++) {
-      roll -= weights[i];
-      if (roll <= 0) { idx = i; break; }
+  async function loadFromUrl(url, mode = "standard") {
+    const previous = tables.get(mode);
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const data = await response.json();
+      if (tables.get(mode) !== previous) return false;
+      importEntries(data, mode);
+      return true;
+    } catch (error) {
+      console.warn("[CFR]", error.message);
+      return false;
     }
-    return toAction(options[idx], state, aiId);
   }
 
-  function setTemperature(value) {
-    temperature = Math.max(1, Math.min(3, Number(value) || 1));
-    return temperature;
+  function lookup(state, id) {
+    if (state?.players?.length !== 2 || state.phase !== "choosing") return null;
+    const mode = state.ruleset || "standard";
+    const seat = state.players.findIndex(p => p.id === id);
+    if (seat < 0 || !ensureLoaded(mode)) return null;
+    const { legacy, rows, timed } = tables.get(mode);
+    if (legacy && state.players.some(p => p.fistsReceived || p.hasFist || p.temporarySkill)) return null;
+    const key = stateKey(state, seat);
+    if (timed) key.push(Engine.MAX_ROUNDS + 1 - state.round);
+    const probs = rows.get(legacy ? keyOf(state, id) : key.join(","));
+    if (!probs) return null;
+    let options = Engine.getLegalActions(state, id);
+    if (legacy && options.length !== probs.length) options = options.filter(o => !["buyFist","taunt"].includes(o.type));
+    if (!options.length || options.length !== probs.length) return null;
+    return { options, probs };
   }
 
-  function best(state, aiId) {
-    const options = optionsOf(state, aiId);
-    if (!options) return null;
-    if (!ensureLoaded()) return null;
-    const probs = table.get(keyOf(state, aiId));
-    if (!probs || probs.length !== options.length) return null;
-    let idx = 0;
-    for (let i = 1; i < probs.length; i++) {
-      if (probs[i] > probs[idx]) idx = i;
+  function choose(state, id, rng = Math.random) {
+    const hit = lookup(state, id);
+    if (!hit) return null;
+    const options = hit.options;
+    const probs = temperature === 1 ? hit.probs : hit.probs.map(p => Math.pow(p, 1 / temperature));
+    const total = probs.reduce((sum,x) => sum + Math.max(0,x), 0);
+    if (!(total > 0)) return null;
+    let roll = rng() * total;
+    for (let i = 0; i < probs.length; i++) {
+      roll -= Math.max(0, probs[i]);
+      if (roll < 0) return toAction(options[i], state, id);
     }
     return null;
   }
@@ -295,21 +315,9 @@
   }
 
   if (typeof window !== "undefined" && typeof fetch === "function") {
-    const url = window.BOBOZAN_CFR_URL || "training/cfr_strategy_full.json";
-    loadFromUrl(url);
+    loadFromUrl(window.BOBOZAN_CFR_URL || "training/models/" + filenames.standard);
+    loadFromUrl(window.BOBOZAN_CFR_MELEE_URL || "training/models/" + filenames.melee, "melee");
   }
-
-  return {
-    name: "table",
-    loadEntries: loadEntries,
-    loadFromUrl: loadFromUrl,
-    ensureLoaded: ensureLoaded,
-    keyOf: keyOf,
-    choose: choose,
-    best: best,
-    setTemperature: setTemperature,
-    getTemperature: function () { return temperature; },
-    isReady: function () { return ready; },
-    size: function () { return table.size; }
-  };
+  return { name: "table", metadata, filenames, restore, validateKey, stateKey, keyOf, lookup,
+    loadEntries, importEntries, importFile, loadFromUrl, ensureLoaded, setTemperature, choose, best, isReady, size };
 });

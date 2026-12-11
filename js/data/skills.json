@@ -1,0 +1,237 @@
+{
+  "categories": [
+    {
+      "id": "zan",
+      "name": "攒类",
+      "skills": [
+        "zan",
+        "zan10",
+        "zanInf"
+      ]
+    },
+    {
+      "id": "attackPhysical",
+      "name": "攻击类 · 物理",
+      "skills": [
+        "dian",
+        "dao",
+        "qiang",
+        "fireball",
+        "chui",
+        "nuke",
+        "punch"
+      ]
+    },
+    {
+      "id": "attackMental",
+      "name": "攻击类 · 精神",
+      "skills": [
+        "taunt",
+        "haixiao",
+        "sheshen"
+      ]
+    },
+    {
+      "id": "defensePhysical",
+      "name": "防御类 · 物理",
+      "skills": [
+        "wave",
+        "defense",
+        "reflect",
+        "gaofang",
+        "dodge"
+      ]
+    },
+    {
+      "id": "defenseMental",
+      "name": "防御类 · 精神",
+      "skills": [
+        "closure",
+        "xiwang"
+      ]
+    },
+    {
+      "id": "defenseOther",
+      "name": "防御类 · 其它",
+      "skills": [
+        "flash",
+        "barrier"
+      ]
+    },
+    {
+      "id": "utility",
+      "name": "功能类",
+      "skills": [
+        "buyFist",
+        "chargeFist",
+        "absorb",
+        "selfdestruct",
+        "noop"
+      ]
+    }
+  ],
+  "skills": {
+    "zan": {
+      "key": "Z",
+      "brief": "+1 攒",
+      "description": "获得 1 个攒。",
+      "note": ""
+    },
+    "zan10": {
+      "key": "E",
+      "brief": "+10 攒 · 获得 破绽",
+      "description": "获得 10 个攒，并获得后置 1 回合破绽。",
+      "note": ""
+    },
+    "zanInf": {
+      "key": "W",
+      "brief": "无限攒 · 获得 破绽 3",
+      "description": "获得 无限攒：之后使用技能不消耗攒；并获得后置 3 回合破绽。",
+      "note": ""
+    },
+    "dian": {
+      "key": "D",
+      "brief": "单体 1",
+      "description": "不消耗攒，对单体造成 1 点伤害；若被“吸”吸走，吸的使用者会受到反噬，造成 12 点伤害。",
+      "note": ""
+    },
+    "dao": {
+      "key": "A",
+      "brief": "单体 2",
+      "description": "消耗 1 个攒，对单体造成 2 点伤害。",
+      "note": ""
+    },
+    "qiang": {
+      "key": "Q",
+      "brief": "单体 6",
+      "description": "消耗 1 个攒，对单体造成 6 点伤害。若敌人≥2 时，可一次消耗 2 个攒，同时攻击两个敌人。",
+      "note": ""
+    },
+    "fireball": {
+      "key": "H",
+      "brief": "单体 12",
+      "description": "消耗 2 个攒，对单体造成 12 点伤害。",
+      "note": ""
+    },
+    "chui": {
+      "key": "C",
+      "brief": "群体 15 · 单体 21",
+      "description": "消耗 4 个攒，攻击敌人：对全体造成 15 点伤害；若只剩 1 名敌人，额外造成 6 点伤害。",
+      "note": ""
+    },
+    "nuke": {
+      "key": "N",
+      "brief": "群体 27 · 单体 36",
+      "description": "消耗 6 个攒，攻击敌人：对全体造成 27 点伤害；若只剩 1 名敌人，额外造成 9 点伤害。",
+      "note": ""
+    },
+    "punch": {
+      "key": "P",
+      "brief": "单体 18",
+      "description": "消耗 蓄力成功的一拳，对单体造成 18 点伤害。",
+      "note": "吸到出拳者或出拳目标，每条出拳路径造成 9 点拳风伤害。拳风按来源叠加。"
+    },
+    "taunt": {
+      "key": "T",
+      "brief": "单体 6",
+      "description": "消耗 2 个攒，对单体造成 6 点伤害。",
+      "note": ""
+    },
+    "haixiao": {
+      "key": "L",
+      "brief": "群体 6 · 单体 12",
+      "description": "消耗 3 个攒，攻击敌人：对全体造成 6 点伤害；若只剩 1 名敌人，额外造成 6 点伤害。",
+      "note": ""
+    },
+    "sheshen": {
+      "key": "S",
+      "brief": "群体 18 · 单体 24 · 可能反噬",
+      "description": "消耗 5 个攒，攻击敌人：对全体造成 18 点伤害；若只剩 1 名敌人，额外造成 6 点伤害。",
+      "note": "场上有人使用「希望人没事」时，摄神者本回合沉默并获得后置 1 回合破绽。"
+    },
+    "wave": {
+      "key": "B",
+      "brief": "抵挡 刀",
+      "description": "不消耗攒，抵挡刀。",
+      "note": ""
+    },
+    "defense": {
+      "key": "F",
+      "brief": "抵挡 点 / 枪 / 火球",
+      "description": "不消耗攒，抵挡点、枪、火球。",
+      "note": ""
+    },
+    "reflect": {
+      "key": "R",
+      "brief": "反制 枪 / 火球 / 重锤 / 核弹",
+      "description": "消耗 1 个攒，反弹部分物理攻击：完全反弹枪（对方受 6）；部分反弹火球（自己受 3，对方受 9）；也可以反弹核弹/重锤（对方受原伤害，但反弹者依然死亡）。",
+      "note": ""
+    },
+    "gaofang": {
+      "key": "O",
+      "brief": "抵挡 重锤 / 出拳",
+      "description": "消耗 1 个攒，抵挡 重锤、出拳。",
+      "note": ""
+    },
+    "dodge": {
+      "key": "U",
+      "brief": "抵挡 点 / 枪 / 火球 / 重锤 / 核弹 / 出拳",
+      "description": "消耗 2 个攒，抵挡 点、枪、火球、重锤、核弹、出拳。",
+      "note": ""
+    },
+    "closure": {
+      "key": "M",
+      "brief": "抵挡 嘲讽 / 海啸 / 摄神 · 判定 +1 攒",
+      "description": "消耗 1 个攒，抵挡嘲讽、摄神、海啸；每遭受一次精神攻击判定，获得 1 个攒。",
+      "note": ""
+    },
+    "xiwang": {
+      "key": "Y",
+      "brief": "抵挡 摄神 · 全体",
+      "description": "消耗 1 个攒，抵挡摄神；场上只要有一人使用，摄神的使用者会受到反噬，陷入沉默，且赋予其后置 1 回合破绽。",
+      "note": ""
+    },
+    "flash": {
+      "key": "",
+      "brief": "抵挡 点 / 枪 / 火球 / 嘲讽",
+      "description": "消耗 1 个攒，抵挡点、枪、火球、嘲讽。",
+      "note": ""
+    },
+    "barrier": {
+      "key": "J",
+      "brief": "获得 无敌",
+      "description": "消耗 3 个攒，抵挡所有攻击。",
+      "note": ""
+    },
+    "buyFist": {
+      "key": "G",
+      "brief": "购买一拳",
+      "description": "消耗 1 个攒，获得 未蓄力的一拳。",
+      "note": "整局获得过一拳后无法再购拳。吸到第二拳会受到无限伤害。"
+    },
+    "chargeFist": {
+      "key": "X",
+      "brief": "持拳蓄力",
+      "description": "不消耗攒，持拳即可蓄力。可连续蓄力，每次成功后，下一回合可以出拳。",
+      "note": "被吸时蓄力被打断，保留一拳。吸取者受到此来源的 6 点拳风伤害。"
+    },
+    "absorb": {
+      "key": "I",
+      "brief": "偷招 / 改道 / 可能反噬",
+      "description": "不消耗攒，指定一名玩家，吸取其本回合的自爆、海啸、反弹、火球、嘲讽、枪、点、攒类或购拳，也可以改道以该玩家为目标的火球、嘲讽、枪、点。",
+      "note": "攒类和购拳资源由吸取者均分。吸取海啸或反弹前，若原使用者已被这四种单体攻击指定为目标，则原技能保留，攻击照常改道。否则原技能取消，各吸取者分别存入一份临时技能，覆盖原有临时技能。之后可免费使用一次，占用该回合的出招机会。"
+    },
+    "selfdestruct": {
+      "key": "K",
+      "brief": "自己 ∞ · 邻位 3",
+      "description": "不消耗攒，对自己造成∞伤害；对空间上相邻的玩家各造成 3 点伤害。",
+      "note": "双人局只对对手造成 3 点伤害。"
+    },
+    "noop": {
+      "key": "V",
+      "brief": "“岿然不动”",
+      "description": "本回合什么都不做。",
+      "note": ""
+    }
+  }
+}
