@@ -2,8 +2,8 @@
  * 波波攒 · 自我对局评测
  *
  * 用法：
- *   node tools/selfplay.js 100
- *   node tools/selfplay.js 200 search heuristic
+ *   node tools/for_ai/selfplay.js 100
+ *   node tools/for_ai/selfplay.js 200 search heuristic
  *
  * 参数：
  *   第 1 个：局数（默认 50）
@@ -14,10 +14,10 @@
  */
 "use strict";
 
-const Engine = require("../js/engine.js");
-const heuristic = require("../js/ai/heuristic.js");
-const search = require("../js/ai/search.js");
-const weighted = require("../js/ai/weighted.js");
+const Engine = require("../../js/engine.js");
+const heuristic = require("../../js/ai/heuristic.js");
+const search = require("../../js/ai/search.js");
+const weighted = require("../../js/ai/weighted.js");
 
 const strategies = { heuristic: heuristic, search: search, weighted: weighted };
 

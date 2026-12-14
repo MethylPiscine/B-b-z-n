@@ -51,16 +51,19 @@ for (const [ruleset, cap] of [["standard", 25], ["melee", 6]]) {
     const rejoined = "s3";
     sys.handle(rejoined, { type: "reconnect", code, token: joined.token });
     assert.equal(lastFor(rejoined, "round_state").ruleset, ruleset);
-    sys.handle(owner, { type: "admin_mode", enabled: true });
-    sys.handle(owner, { type: "admin_set_zan", seat: 0, zan: 99 });
-    assert.equal(lastFor(rejoined, "round_state").players[0].zan, cap);
     for (let round = 1; round <= 25; round++) {
-      for (const seat of [owner, rejoined]) {
-        sys.handle(seat, { type: "move", action: { type: "defense" } });
-      }
+      sys.handle(owner,{type:"move",action:{type:"zan"}});
+      sys.handle(rejoined,{type:"move",action:{type:"defense"}});
     }
     const result = lastFor(rejoined, "gameover");
     assert.equal(result.history.length, 25);
+    const {archive,initialPlayers,snapshots,history}=result;
+    const saved=require("../js/game-files.js").readMatch({...archive,initialPlayers,snapshots,history});
+    assert.equal(saved.usedAdmin,false);
+    assert.equal(saved.players[0].zan,cap);
+    assert.deepEqual(saved.snapshots[0].changes,[]);
+    assert.deepEqual(saved.snapshots[1].changes,[]);
+    assert.ok(!JSON.stringify(saved).includes(ownerToken));
     assert.equal(result.winner, "p1");
     assert.deepEqual(result.ranking.map(row => row.rank), [1, 2]);
     sys.onDisconnect(owner);
@@ -68,6 +71,8 @@ for (const [ruleset, cap] of [["standard", 25], ["melee", 6]]) {
     sys.handle(returningOwner, { type: "reconnect", code, token: ownerToken });
     assert.equal(lastFor(returningOwner, "gameover").isOwner, true);
     assert.equal(lastFor(returningOwner, "gameover").ruleset, ruleset);
+    assert.equal(result.history[24].events.at(-1).reason, "limit");
+    assert.deepEqual(lastFor(returningOwner, "gameover").history, result.history);
     sys.handle(returningOwner, { type: "restart" });
     assert.equal(lastFor(rejoined, "room_state").ruleset, ruleset);
     sys.handle(returningOwner, { type: "start" });
@@ -286,6 +291,8 @@ test("游戏中断线后可以用 token 重连回原座位", function () {
   const resumed = t.lastFor(p2b, "round_state");
   assert.ok(resumed, "重连后应收到当前回合状态");
   assert.equal(resumed.seat, 2);
+  assert.equal(resumed.lastRound.eventsVersion, 1);
+  assert.deepEqual(resumed.lastRound.events, round.lastRound.events);
   assert.equal(resumed.players[2].connected, true);
   assert.equal(resumed.players[2].isAI, false);
 
@@ -386,7 +393,7 @@ test("只剩机器时会自动推进，不会卡住", async function () {
   t.sys._clearTimers();
 });
 
-test("房间：机器座位可以配置人格", function () {
+test("房间：机器座位忽略旧版人格参数", function () {
   const t = makeSystem();
   const sys = t.sys;
 
@@ -394,115 +401,43 @@ test("房间：机器座位可以配置人格", function () {
   sys.handle(owner, { type: "add_slot", slotType: "ai", personality: "default" });
   sys.handle(owner, { type: "add_slot", slotType: "player" });
   const state = t.lastFor(owner, "room_state");
-  assert.equal(state.slots[1].personality, "default");
-  assert.equal(state.slots[1].personalityName, "默认");
+  assert.ok(!Object.hasOwn(state.slots[1],"personality"));
+  assert.ok(!Object.hasOwn(state.slots[1],"personalityName"));
 
   sys.handle(p2, { type: "join", code: state.code, name: "小明" });
   sys.handle(owner, { type: "start" });
   sys._clearTimers();
 
   const round = t.lastFor(owner, "round_state");
-  assert.equal(round.players[1].personality, "default");
-  assert.equal(round.players[1].personalityName, "默认");
+  assert.ok(!Object.hasOwn(round.players[1],"personality"));
+  assert.ok(!Object.hasOwn(round.players[1],"personalityName"));
   assert.equal(round.players[1].isAI, true);
 });
 
-test("管理员模式：改攒、改人格、切换控制、强制结算", function () {
-  const t = makeSystem();
-  const sys = t.sys;
-
-  sys.handle(owner, { type: "create", name: "房主" });
-  sys.handle(owner, { type: "add_slot", slotType: "ai", personality: "default" });
-  sys.handle(owner, { type: "add_slot", slotType: "player" });
-  const state = t.lastFor(owner, "room_state");
-  sys.handle(p2, { type: "join", code: state.code, name: "小明" });
-  sys.handle(owner, { type: "start" });
-  sys._clearTimers();
-
-  const room = sys.rooms.get(state.code);
-  sys.handle(owner, { type: "admin_mode", enabled: true });
-
-  // 改攒
-  sys.handle(owner, { type: "admin_set_zan", seat: 1, zan: 7 });
-  assert.equal(room.state.players[1].zan, 7);
-
-  // 改人格
-  sys.handle(owner, { type: "admin_set_personality", seat: 1, personality: "default" });
-  assert.equal(room.slots[1].personality, "default");
-  assert.equal(room.state.players[1].personality, "default");
-
-  // 房主切换到机器座位
-  sys.handle(owner, { type: "admin_switch", seat: 1 });
-  const ownerInfo = t.lastFor(owner, "round_state");
-  assert.equal(ownerInfo.seat, 1, "房主应接管机器座位");
-  assert.equal(ownerInfo.players[0].isAI, true, "原座位应交给 AI");
-  assert.equal(ownerInfo.players[1].isAI, false, "目标座位应由房主操作");
-
-  // 房主出招，小明未出招 → 强制结算
-  sys.handle(owner, { type: "move", action: { type: "zan" } });
-  sys.handle(owner, { type: "admin_force_resolve" });
-  const after = t.lastFor(owner, "round_state");
-  assert.ok(after);
-  assert.equal(after.round, 2);
-
-  t.sys._clearTimers();
-});
-
-test("管理员模式：对局结束后保存对局数据", function () {
+test("联机终局后仍可保存完整对局", function () {
   const saveDir = path.join(os.tmpdir(), "bobozan-saves-" + Date.now());
   const t = makeSystem({ saveDir: saveDir });
   const sys = t.sys;
 
   sys.handle(owner, { type: "create", name: "房主" });
-  sys.handle(owner, { type: "admin_mode", enabled: true });
-  sys.handle(owner, { type: "add_slot", slotType: "ai" });
+  sys.handle(owner, { type: "add_slot", slotType: "player" });
   const state = t.lastFor(owner, "room_state");
+  sys.handle(p2,{type:"join",code:state.code,name:"乙"});
   sys.handle(owner, { type: "start" });
+  sys.handle(p2,{type:"move",action:{type:"noop"}});
   sys._clearTimers();
 
-  // 固定 AI 座位为 noop，避免它随机“吸”掉自爆导致结果不稳定
-  sys.handle(owner, { type: "admin_switch_role", seat: 1 });
-  sys.handle(owner, { type: "admin_set_move", seat: 1, action: { type: "noop" } });
-
-  // 房主自爆 → 房主死亡，AI 存活 → 对局结束
   sys.handle(owner, { type: "move", action: { type: "selfdestruct" } });
   const gameover = t.sent("gameover").pop();
   assert.ok(gameover, "应收到 gameover");
 
-  sys.handle(owner, { type: "admin_save" });
+  sys.handle(owner, { type: "save_game" });
   const ok = t.sent("save_ok").pop();
   assert.ok(ok, "应返回 save_ok");
   assert.ok(ok.file && fs.existsSync(ok.file), "保存文件应存在");
   const data = JSON.parse(fs.readFileSync(ok.file, "utf8"));
   assert.ok(Array.isArray(data.history));
   assert.equal(data.winner, "p2");
-});
-
-test("管理员可以同时接管多个机器并分别出招", function () {
-  const t = makeSystem();
-  const sys = t.sys;
-
-  sys.handle(owner, { type: "create", name: "房主" });
-  sys.handle(owner, { type: "add_slot", slotType: "ai" });
-  sys.handle(owner, { type: "add_slot", slotType: "ai" });
-  const state = t.lastFor(owner, "room_state");
-  sys.handle(owner, { type: "start" });
-  sys._clearTimers();
-  sys.handle(owner, { type: "admin_mode", enabled: true });
-
-  sys.handle(owner, { type: "admin_take", seat: 1 });
-  sys.handle(owner, { type: "admin_take", seat: 2 });
-  const room = sys.rooms.get(state.code);
-  assert.equal(room.adminSeats.size, 2);
-
-  sys.handle(owner, { type: "move", seat: 0, action: { type: "zan" } });
-  sys.handle(owner, { type: "move", seat: 1, action: { type: "zan" } });
-  sys.handle(owner, { type: "move", seat: 2, action: { type: "zan" } });
-
-  const round = t.lastFor(owner, "round_state");
-  assert.ok(round);
-  assert.equal(round.round, 2);
-  t.sys._clearTimers();
 });
 
 test("普通成员也可以随时保存对局", function () {
@@ -517,9 +452,15 @@ test("普通成员也可以随时保存对局", function () {
   sys.handle(owner, { type: "start" });
   sys._clearTimers();
 
+  sys.handle(owner,{type:"move",action:{type:"selfdestruct"}});
   sys.handle(p2, { type: "save_game" });
   const ok = t.sent("save_ok").pop();
   assert.ok(ok && fs.existsSync(ok.file), "普通成员也能保存");
+  const raw=fs.readFileSync(ok.file,"utf8");
+  const file=require("../js/game-files.js").readMatch(raw);
+  assert.deepEqual(file.currentChanges,[]);
+  assert.equal(file.players[0].hp,6);
+  assert.ok(!raw.includes("selfdestruct") && !raw.includes(state.token));
   t.sys._clearTimers();
 });
 
@@ -561,147 +502,6 @@ test("房主可以关闭房间并通知所有成员", function () {
   t.sys._clearTimers();
 });
 
-/* ------------------------------------------------------------------ *
- * 管理员模式重写（ver26.11.09）
- * ------------------------------------------------------------------ */
-
-test("管理员模式：房主自动成为管理，并广播角色与修改开关", function () {
-  const t = makeSystem();
-  const sys = t.sys;
-  sys.handle(owner, { type: "create", name: "房主" });
-  sys.handle(owner, { type: "admin_mode", enabled: true });
-  const state = t.lastFor(owner, "room_state");
-  assert.equal(state.slots[0].type, "manager");
-  assert.equal(state.roles[0], "manager");
-  assert.equal(state.adminSuper, false);
-  assert.equal(state.modifyHp, true);
-  assert.equal(state.modifySkill, true);
-  t.sys._clearTimers();
-});
-
-test("管理员模式：关闭攒&HP修改后拒绝改值，重新打开后恢复", function () {
-  const t = makeSystem();
-  const sys = t.sys;
-  sys.handle(owner, { type: "create", name: "房主" });
-  sys.handle(owner, { type: "add_slot", slotType: "ai" });
-  sys.handle(owner, { type: "start" });
-  sys._clearTimers();
-  sys.handle(owner, { type: "admin_mode", enabled: true });
-
-  sys.handle(owner, { type: "admin_set_modify", hp: false });
-  sys.handle(owner, { type: "admin_set_hp", seat: 0, hp: 3 });
-  let err = t.sent("error").pop();
-  assert.ok(err && /修改已关闭/.test(err.msg), "关闭后应拒绝改 HP");
-
-  sys.handle(owner, { type: "admin_set_modify", hp: true });
-  sys.handle(owner, { type: "admin_set_hp", seat: 0, hp: 3 });
-  const round = t.lastFor(owner, "round_state");
-  assert.equal(round.modifyHp, true);
-  const room = sys.rooms.get(t.lastFor(owner, "room_state") ? t.lastFor(owner, "room_state").code : round.code);
-  t.sys._clearTimers();
-});
-
-test("管理员模式：Shift+左键的服务器语义——机器↔管理↔机器", function () {
-  const t = makeSystem();
-  const sys = t.sys;
-  sys.handle(owner, { type: "create", name: "房主" });
-  sys.handle(owner, { type: "add_slot", slotType: "ai", personality: "default" });
-  sys.handle(owner, { type: "start" });
-  sys._clearTimers();
-  const code = t.lastFor(owner, "room_state").code;
-  sys.handle(owner, { type: "admin_mode", enabled: true });
-
-  sys.handle(owner, { type: "admin_switch_role", seat: 1 });
-  const room = sys.rooms.get(code);
-  assert.equal(room.slots[1].type, "manager");
-  assert.equal(room.slots[1].prevPersonality, "default");
-
-  // 管理 → 机器：继承原人格
-  sys.handle(owner, { type: "admin_switch_role", seat: 1, mode: "inherit" });
-  assert.equal(room.slots[1].type, "ai");
-  assert.equal(room.slots[1].personality, "default");
-
-  // 管理 → 机器：随机人格
-  sys.handle(owner, { type: "admin_switch_role", seat: 1 });
-  sys.handle(owner, { type: "admin_switch_role", seat: 1, mode: "random" });
-  assert.equal(room.slots[1].type, "ai");
-  assert.ok(room.slots[1].personality);
-
-  t.sys._clearTimers();
-});
-
-test("管理员模式：技能修改只对管理角色开放，并受开关控制", function () {
-  const t = makeSystem();
-  const sys = t.sys;
-  sys.handle(owner, { type: "create", name: "房主" });
-  sys.handle(owner, { type: "add_slot", slotType: "ai" });
-  sys.handle(owner, { type: "start" });
-  sys._clearTimers();
-  sys.handle(owner, { type: "admin_mode", enabled: true });
-
-  // 机器角色不能直接改技能
-  sys.handle(owner, { type: "admin_set_move", seat: 1, action: { type: "zan" } });
-  let err = t.sent("error").pop();
-  assert.ok(err && /管理/.test(err.msg), "机器角色应提示先切换");
-
-  sys.handle(owner, { type: "admin_switch_role", seat: 1 });
-  sys.handle(owner, { type: "admin_set_modify", skill: false });
-  sys.handle(owner, { type: "admin_set_move", seat: 1, action: { type: "zan" } });
-  err = t.sent("error").pop();
-  assert.ok(err && /技能修改已关闭/.test(err.msg));
-
-  sys.handle(owner, { type: "admin_set_modify", skill: true });
-  sys.handle(owner, { type: "admin_set_move", seat: 1, action: { type: "zan" } });
-  const received = t.sent("move_received").pop();
-  assert.ok(received && received.seat === 1);
-
-  t.sys._clearTimers();
-});
-
-test("管理员模式：在线玩家不能直接切换，超级管理员可强制接管", function () {
-  const t = makeSystem();
-  const sys = t.sys;
-  sys.handle(owner, { type: "create", name: "房主" });
-  sys.handle(owner, { type: "add_slot", slotType: "player" });
-  let state = t.lastFor(owner, "room_state");
-  sys.handle(p2, { type: "join", code: state.code, name: "小明" });
-  sys.handle(owner, { type: "start" });
-  sys._clearTimers();
-  sys.handle(owner, { type: "admin_mode", enabled: true });
-
-  sys.handle(owner, { type: "admin_switch_role", seat: 1 });
-  let err = t.sent("error").pop();
-  assert.ok(err && /在线/.test(err.msg), "在线玩家应被拒绝");
-
-  sys.handle(owner, { type: "admin_super", enabled: true });
-  sys.handle(owner, { type: "admin_switch_role", seat: 1, force: true });
-  const room = sys.rooms.get(state.code);
-  assert.equal(room.slots[1].type, "manager");
-
-  t.sys._clearTimers();
-});
-
-test("管理员模式：超级管理员在本局结束后自动退出", function () {
-  const t = makeSystem();
-  const sys = t.sys;
-  sys.handle(owner, { type: "create", name: "房主" });
-  sys.handle(owner, { type: "add_slot", slotType: "ai" });
-  sys.handle(owner, { type: "start" });
-  sys._clearTimers();
-  sys.handle(owner, { type: "admin_mode", enabled: true });
-  sys.handle(owner, { type: "admin_super", enabled: true });
-
-  const code = t.lastFor(owner, "room_state").code;
-  const room = sys.rooms.get(code);
-  assert.equal(room.adminSuper, true);
-
-  sys.handle(owner, { type: "move", action: { type: "selfdestruct" } });
-  assert.equal(room.state.phase, "gameover");
-  assert.equal(room.adminSuper, false, "对局结束后超级管理员应自动退出");
-
-  t.sys._clearTimers();
-});
-
 test("机器名字：78 个名字池完整且可随机加载", function () {
   assert.equal(Names.NAMES.length, 78);
   assert.equal(new Set(Names.NAMES).size, 78);
@@ -713,7 +513,7 @@ test("机器名字：78 个名字池完整且可随机加载", function () {
   sys.handle(owner, { type: "create", name: "房主" });
   sys.handle(owner, { type: "add_slot", slotType: "ai" });
   const before = t.lastFor(owner, "room_state").slots[1].name;
-  sys.handle(owner, { type: "admin_rename_ai", seat: 1 });
+  sys.handle(owner, { type: "rename_ai", seat: 1 });
   const after = t.lastFor(owner, "room_state").slots[1].name;
   assert.notEqual(after, before);
   assert.ok(Names.NAMES.indexOf(after) >= 0, "新名字应来自 78 名字池");
@@ -931,4 +731,126 @@ test("观看模式：房主可以强制结束本局", function (testContext) {
   assert.ok(Array.isArray(over.snapshots));
 
   t.sys._clearTimers();
+});
+
+test("局末关房：只有房主可预约，房主先离开也保留安排，发完战绩再释放房号", t=>{
+  const {sys,lastFor,sent}=makeSystem();
+  t.after(()=>sys._clearTimers());
+  sys.handle(owner,{type:"create",name:"甲"});
+  const {code}=lastFor(owner,"room_state");
+  for(const id of [p2,"s3"]) {
+    sys.handle(owner,{type:"add_slot",slotType:"player"});
+    sys.handle(id,{type:"join",code,name:id});
+  }
+  sys.handle(owner,{type:"start"});
+  for(const id of [owner,p2,"s3"]) sys.handle(id,{type:"move",action:{type:id===owner?"selfdestruct":"defense"}});
+  const view=lastFor(owner,"round_state");
+  assert.equal(view.players[0].deathRound,1);
+  assert.equal(view.players[0].deathTier,3);
+  sys.handle(p2,{type:"schedule_close",enabled:true});
+  assert.match(lastFor(p2,"error").msg,/房主/);
+  sys.handle(owner,{type:"schedule_close",enabled:true});
+  sys.handle(owner,{type:"schedule_close",enabled:false});
+  assert.equal(lastFor(owner,"close_schedule").enabled,false);
+  sys.handle(owner,{type:"schedule_close",enabled:true});
+  sys.handle(owner,{type:"leave"});
+  assert.equal(lastFor(p2,"close_schedule").isOwner,true);
+  assert.equal(sys.rooms.get(code).closeAfterGame,true);
+  sys.handle(p2,{type:"move",action:{type:"selfdestruct"}});
+  sys.handle("s3",{type:"move",action:{type:"defense"}});
+  for(const id of [p2,"s3"]) {
+    const final=lastFor(id,"gameover");
+    assert.equal(final.roomClosed,true);
+    assert.equal(final.ranking.find(r=>r.playerId===view.players[0].id).rank,3);
+    assert.equal(final.history.length,2);
+    assert.equal(final.snapshots.length,2);
+  }
+  assert.equal(sent("room_closed").length,0);
+  assert.equal(sys.rooms.has(code),false);
+  sys.handle(p2,{type:"create",code,name:"乙"});
+  assert.ok(sys.rooms.has(code));
+});
+
+test("局末关房：阵亡者刷新恢复观战名次与原始背包，正常关房未预约时可重开",t=>{
+  const {sys,lastFor}=makeSystem();
+  t.after(()=>sys._clearTimers());
+  t.mock.method(AI,"choose",()=>({type:"defense"}));
+  sys.handle(owner,{type:"create",name:"甲"});
+  const {code}=lastFor(owner,"room_state");
+  sys.handle(owner,{type:"add_slot",slotType:"player"});
+  sys.handle(owner,{type:"add_slot",slotType:"ai"});
+  sys.handle(p2,{type:"join",code,name:"乙"});
+  const token=lastFor(p2,"room_state").token;
+  sys.handle(owner,{type:"start"});
+  sys.rooms.get(code).state.players[0].temporarySkill="reflect";
+  sys.handle(owner,{type:"move",action:{type:"useTemporary"}});
+  sys.handle(p2,{type:"move",action:{type:"selfdestruct"}});
+  sys.onDisconnect(p2);
+  sys.handle("returning",{type:"reconnect",token,code});
+  const view=lastFor("returning","round_state");
+  assert.equal(view.players[1].deathTier,3);
+  assert.equal(view.beforeRound[0].temporarySkill,"reflect");
+  assert.equal(view.players[0].temporarySkill,null);
+  sys.handle(owner,{type:"end_game"});
+  assert.equal(lastFor("returning","gameover").roomClosed,false);
+  sys.handle(owner,{type:"restart"});
+  assert.equal(sys.rooms.get(code).beforeRound,null);
+});
+
+test("联机房主也只能为自己出招，旧版调试指令不再生效",t=>{
+  const {sys,lastFor}=makeSystem();
+  t.after(()=>sys._clearTimers());
+  sys.handle(owner,{type:"create",name:"甲"});
+  sys.handle(owner,{type:"add_slot",slotType:"player"});
+  sys.handle(owner,{type:"add_slot",slotType:"ai"});
+  const lobby=lastFor(owner,"room_state");
+  assert.ok(!("adminMode" in lobby));
+  sys.handle(p2,{type:"join",code:lobby.code,name:"乙"});
+  sys.handle(owner,{type:"start"});
+  const room=sys.rooms.get(lobby.code);
+  const before=structuredClone(room.state);
+  for(const op of ["mode","super","switch_role","take","switch","set_hp","set_zan","set_move",
+    "set_modify","set_personality","force_resolve","release","rename_ai","save"]) {
+    sys.handle(owner,{type:"admin_"+op,seat:1,enabled:true,force:true,hp:1,zan:15,action:{type:"zan"}});
+  }
+  for(const seat of [1,2]) sys.handle(owner,{type:"move",seat,action:{type:"zan"}});
+  sys.handle(p2,{type:"move",seat:0,action:{type:"zan"}});
+  sys.handle(owner,{type:"rename_ai",seat:2});
+  assert.deepEqual(room.state,before);
+  assert.equal(room.moves.size,0);
+  assert.deepEqual(room.slots.map(s=>s.type),["player","player","ai"]);
+  assert.equal(room.slots[2].name,before.players[2].name);
+  assert.ok(!("adminSeats" in lastFor(owner,"round_state")));
+  sys.handle(owner,{type:"move",seat:0,action:{type:"defense"}});
+  assert.equal(room.moves.size,1);
+  assert.equal(room.moves.get(0).type,"defense");
+});
+
+test("房主重开刷新模拟种子，重连保留，重新采样首轮方案", t=>{
+  const {sys,lastFor}=makeSystem();
+  t.after(()=>sys._clearTimers());
+  sys.handle(owner,{type:"create",name:"甲"});
+  const {code,token}=lastFor(owner,"room_state");
+  for(let i=0;i<3;i++) sys.handle(owner,{type:"add_slot",slotType:"ai"});
+  const room=sys.rooms.get(code);
+  let serial=0;
+  t.mock.method(Math,"random",()=> (++serial%1000)/1000);
+  sys.handle(owner,{type:"start"});
+  const first=room.aiSeed;
+  const plan=()=>AI.strategies.multiplayer.distribution(room.state,"p2",room.aiSeed);
+  const initial=plan();
+  sys.onDisconnect(owner);
+  sys.handle("back",{type:"reconnect",code,token});
+  assert.equal(room.ownerId,"back");
+  assert.equal(room.aiSeed,first);
+  // 唯一真人掉线会推进一回合，重连只保证本局种子不变。
+  sys.handle("back",{type:"end_game"});
+  sys.handle("back",{type:"restart"});
+  sys.handle("back",{type:"start"});
+  assert.notEqual(room.aiSeed,first);
+  assert.notDeepEqual(plan(),initial);
+  const calls=t.mock.method(AI,"choose");
+  sys.handle("back",{type:"move",action:{type:"zan"}});
+  assert.equal(calls.mock.calls.length,3);
+  for(const call of calls.mock.calls) assert.equal(call.arguments[3],room.aiSeed);
 });

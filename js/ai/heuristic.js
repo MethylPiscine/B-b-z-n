@@ -50,7 +50,7 @@
 
     return options.map(function (opt) {
       let w = 2;
-      const type = opt.type;
+      const type = opt.storedType || opt.type;
 
       // ---- 破绽轮：只有自爆 / 无行动 ----
       if (inFlaw) {

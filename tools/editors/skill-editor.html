@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>波波攒技能资料编辑</title>
+  <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body class="developer-editor skill-editor">
+  <main>
+    <header class="editor-top">
+      <h1>技能资料编辑</h1>
+      <a class="ghost-btn" href="../../index.html">返回游戏</a>
+      <button class="ghost-btn" id="importBtn" type="button">导入 JSON</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+      <button class="primary-btn" id="saveBtn" type="button" disabled>保存 JSON</button>
+    </header>
+    <p class="editor-status" id="editorStatus" role="status">正在读取技能资料…</p>
+    <div class="editor-layout">
+      <div class="panel editor-list">
+        <button class="ghost-btn" id="addCategory" type="button" disabled>新增类别</button>
+        <div id="editorList"></div>
+      </div>
+      <section class="panel editor-detail" id="editorDetail" hidden>
+        <h2 id="skillName"></h2>
+        <div class="editor-fields">
+          <label>类别<select id="skillCategory"></select></label>
+          <label>Emoji 图标<input id="skillEmoji" placeholder="留空"></label>
+        </div>
+        <label>简要介绍<textarea id="skillBrief" rows="2"></textarea></label>
+        <label>详细介绍<textarea id="skillDescription" rows="5"></textarea></label>
+        <label><input id="noteEnabled" type="checkbox"> 在规则页显示备注</label>
+        <textarea id="skillNote" aria-label="备注内容" rows="4" hidden></textarea>
+        <label><input id="skillRulebook" type="checkbox"> 在规则页「已实装操作」显示</label>
+        <label><input id="skillHotkey" type="checkbox"> 在快捷键编辑器显示</label>
+      </section>
+    </div>
+  </main>
+  <template id="categorySettings">
+    <details class="category-settings">
+      <summary>类别简介与规则页设置</summary>
+      <label><input type="checkbox" name="rulebook"> 在规则页显示该类及其技能</label>
+      <label>类别简要介绍<textarea rows="2" placeholder="填写这一类技能的共同规则"></textarea></label>
+      <label><input type="checkbox" name="showBrief"> 在类别名旁显示简介</label>
+    </details>
+  </template>
+  <script src="../../js/engine.js"></script>
+  <script src="../../js/skill-catalog.js"></script>
+  <script src="row-drag.js"></script>
+  <script src="skill-editor.js"></script>
+</body>
+</html>

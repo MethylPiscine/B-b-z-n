@@ -1,0 +1,55 @@
+.hotkey-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.hotkey-modes [aria-pressed="true"], .hotkey-tile[aria-pressed="true"], .hotkey-key[aria-pressed="true"] {
+  outline: 2px solid var(--red-dark);
+  outline-offset: 2px;
+}
+.hotkey-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 28%); gap: 14px; }
+.hotkey-work, .hotkey-detail { padding: 14px; }
+.hotkey-detail { position: sticky; top: 12px; align-self: start; }
+.hotkey-detail h2 { margin: 0; font-family: var(--serif); font-size: 18px; }
+.hotkey-detail p { color: var(--red-dark); font-weight: 700; margin: 8px 0; }
+.hotkey-detail div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hotkey-tray, #keyboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.hotkey-tray { border-radius: 8px; }
+.hotkey-tile, .hotkey-key { touch-action: manipulation; }
+.hotkey-tile {
+  flex: 0 1 calc((100% - 45px) / 10); min-width: 0;
+  position: relative; display: grid; grid-template-rows: 1fr auto; place-items: center;
+  aspect-ratio: 1; padding: 3px; overflow: hidden; text-align: center;
+  border: 1px solid var(--group-color); border-radius: 8px;
+  background: var(--group-fill); color: var(--ink);
+}
+.hotkey-tile.is-bound {
+  border-color: #fff;
+  background: #fff;
+}
+.hotkey-tile strong { font-size: clamp(9px, 1.15vw, 12px); line-height: 1.12; }
+.hotkey-tile .skill-emoji, .hotkey-key .skill-emoji { font-size: 20px; margin: 0; }
+.hotkey-tile .skill-emoji { white-space: nowrap; }
+.hotkey-tile.is-shared strong { font-size: 10px; }
+.hotkey-tile.is-shared .skill-emoji { font-size: 16px; }
+.hotkey-tile small { position: absolute; right: 3px; bottom: 1px; font-size: 8px; }
+#keyboard { margin-top: 18px; }
+.hotkey-row { display: flex; min-width: 0; gap: 5px; justify-content: center; }
+.hotkey-key {
+  flex: 0 1 calc((100% - 45px) / 10); min-width: 0; min-height: 53px; padding: 3px 2px;
+  border: 1px solid var(--group-color, var(--line-strong)); border-radius: 7px;
+  background: var(--group-fill, var(--card));
+  color: var(--ink); display: flex; align-items: center; justify-content: center;
+  flex-direction: column; cursor: pointer; overflow-wrap: anywhere;
+}
+.hotkey-key kbd { font-size: 12px; }
+.hotkey-key small { font-size: 9px; line-height: 1.1; text-align: center; }
+.hotkey-key[data-drop="true"], .hotkey-tray[data-drop="true"] { outline: 2px solid var(--red-dark); }
+.hotkey-table td:nth-child(2) { white-space: normal; }
+.hotkey-table select { min-width: 52px; }
+.hotkey-table tr.is-conflict select { outline: 2px solid var(--red-dark); }
+@media (max-width: 640px) {
+  .hotkey-layout { grid-template-columns: minmax(0, 1fr); }
+  .hotkey-detail { position: static; }
+  .hotkey-row { gap: 3px; }
+  .hotkey-key, .hotkey-tile { flex-basis: calc((100% - 27px) / 10); }
+  .hotkey-key { min-height: 45px; }
+  .hotkey-tile { min-height: 38px; }
+  .hotkey-tile .skill-emoji, .hotkey-tile.is-shared .skill-emoji, .hotkey-key .skill-emoji { font-size: 14px; }
+}

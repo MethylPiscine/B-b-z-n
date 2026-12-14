@@ -17,8 +17,6 @@ const path = require("node:path");
 const os = require("node:os");
 const { URL } = require("node:url");
 
-// 服务端默认启用离线采集的案例库（测试/其他 Node 进程不受影响）
-process.env.BOBOZAN_CASES = process.env.BOBOZAN_CASES || "1";
 
 const ws = require("./js/server/ws.js");
 const { createRoomSystem } = require("./js/server/rooms.js");
@@ -184,7 +182,13 @@ server.on("upgrade", function (req, socket) {
   sockets.set(socketId, client);
 });
 
-server.listen(PORT, HOST, function () {
+async function startServer() {
+  const table = require("./js/ai/table.js");
+  for (const mode of ["standard","melee"]) await table.preloadServer(mode);
+  server.listen(PORT, HOST, onListening);
+}
+
+function onListening() {
   logEvent("server_start", null, { port: PORT, host: HOST, seed: SEED, log: LOG_ENABLED });
   console.log("");
   if (SEED != null) console.log("  seed   " + SEED + "（可复现随机）");
@@ -204,4 +208,9 @@ server.listen(PORT, HOST, function () {
   });
   console.log("");
   console.log("  Ctrl+C 停止");
+}
+
+startServer().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
 });

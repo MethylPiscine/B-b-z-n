@@ -1,0 +1,605 @@
+[
+  {
+    "app": "波波攒",
+    "kind": "position",
+    "formatVersion": 1,
+    "engineVersion": "0.2.0",
+    "rulesVersion": "2026-12-14",
+    "ruleset": "standard",
+    "phase": "choosing",
+    "round": 1,
+    "maxRounds": 25,
+    "maxZan": 25,
+    "players": [
+      {
+        "id": "p1",
+        "name": "甲",
+        "hp": 6,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 0,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": false
+      },
+      {
+        "id": "p2",
+        "name": "乙",
+        "hp": 6,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 1,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      }
+    ],
+    "activatedFlaws": [],
+    "seat": 0,
+    "view": "play",
+    "developer": false,
+    "seed": null,
+    "challenge": {
+      "title": "第一课 · 防御还是攒",
+      "description": "乙有一攒，已瞄准甲。试试不同的防御招数。"
+    },
+    "controls": [
+      {
+        "default": "manual",
+        "preset": null
+      },
+      {
+        "default": "ai",
+        "preset": {
+          "source": "manual",
+          "locked": true,
+          "action": {
+            "type": "qiang",
+            "target": "p1"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "app": "波波攒",
+    "kind": "position",
+    "formatVersion": 1,
+    "engineVersion": "0.2.0",
+    "rulesVersion": "2026-12-14",
+    "ruleset": "melee",
+    "phase": "choosing",
+    "round": 3,
+    "maxRounds": 25,
+    "maxZan": 6,
+    "players": [
+      {
+        "id": "p1",
+        "name": "甲",
+        "hp": 6,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 0,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": true,
+        "fistsReceived": 1,
+        "chargedRound": 2,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": false
+      },
+      {
+        "id": "p2",
+        "name": "乙",
+        "hp": 6,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 1,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      }
+    ],
+    "activatedFlaws": [],
+    "seat": 0,
+    "view": "play",
+    "developer": false,
+    "seed": null,
+    "challenge": {
+      "title": "肉搏 · 蓄势待发",
+      "description": "甲上回合已蓄力，乙有一攒。比较出拳与续蓄的时机。"
+    },
+    "controls": [
+      {
+        "default": "manual",
+        "preset": null
+      },
+      {
+        "default": "ai",
+        "preset": null
+      }
+    ]
+  },
+  {
+    "app": "波波攒",
+    "kind": "position",
+    "formatVersion": 1,
+    "engineVersion": "0.2.0",
+    "rulesVersion": "2026-12-14",
+    "ruleset": "standard",
+    "phase": "choosing",
+    "round": 1,
+    "maxRounds": 25,
+    "maxZan": 25,
+    "players": [
+      {
+        "id": "p1",
+        "name": "甲",
+        "hp": 6,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 1,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": false
+      },
+      {
+        "id": "p2",
+        "name": "乙",
+        "hp": 6,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 0,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      },
+      {
+        "id": "p3",
+        "name": "丙",
+        "hp": 6,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 3,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      }
+    ],
+    "activatedFlaws": [],
+    "seat": 0,
+    "view": "admin",
+    "developer": false,
+    "seed": null,
+    "challenge": {
+      "title": "改道 · 谁会中枪",
+      "description": "丙吸乙，甲向乙开枪。观察攻击如何沿通路转向。"
+    },
+    "controls": [
+      {
+        "default": "manual",
+        "preset": {
+          "source": "manual",
+          "locked": true,
+          "action": {
+            "type": "qiang",
+            "target": "p2"
+          }
+        }
+      },
+      {
+        "default": "ai",
+        "preset": {
+          "source": "manual",
+          "locked": true,
+          "action": {
+            "type": "zan"
+          }
+        }
+      },
+      {
+        "default": "ai",
+        "preset": {
+          "source": "manual",
+          "locked": true,
+          "action": {
+            "type": "absorb",
+            "target": "p2"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "app": "波波攒",
+    "kind": "position",
+    "formatVersion": 1,
+    "engineVersion": "0.2.0",
+    "rulesVersion": "2026-12-14",
+    "ruleset": "standard",
+    "phase": "choosing",
+    "round": 1,
+    "maxRounds": 1,
+    "maxZan": 10,
+    "players": [
+      {
+        "id": "p1",
+        "name": "甲",
+        "hp": 30,
+        "silenceThreshold": 6,
+        "maxHp": 30,
+        "zan": 10,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": false
+      },
+      {
+        "id": "p2",
+        "name": "乙",
+        "hp": 30,
+        "silenceThreshold": 6,
+        "maxHp": 30,
+        "zan": 10,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      },
+      {
+        "id": "p3",
+        "name": "丙",
+        "hp": 30,
+        "silenceThreshold": 6,
+        "maxHp": 30,
+        "zan": 3,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      }
+    ],
+    "activatedFlaws": [],
+    "seat": 0,
+    "view": "admin",
+    "developer": true,
+    "seed": null,
+    "challenge": {
+      "title": "同速 · 双重反弹",
+      "description": "甲乙同时出核弹，丙反弹。观察每个来源如何分别结算。"
+    },
+    "controls": [
+      {
+        "default": "manual",
+        "preset": {
+          "source": "manual",
+          "locked": true,
+          "action": {
+            "type": "nuke"
+          }
+        }
+      },
+      {
+        "default": "ai",
+        "preset": {
+          "source": "manual",
+          "locked": true,
+          "action": {
+            "type": "nuke"
+          }
+        }
+      },
+      {
+        "default": "ai",
+        "preset": {
+          "source": "manual",
+          "locked": true,
+          "action": {
+            "type": "reflect"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "app": "波波攒",
+    "kind": "position",
+    "formatVersion": 1,
+    "engineVersion": "0.2.0",
+    "rulesVersion": "2026-12-14",
+    "ruleset": "standard",
+    "phase": "choosing",
+    "round": 24,
+    "maxRounds": 25,
+    "maxZan": 25,
+    "players": [
+      {
+        "id": "p1",
+        "name": "甲",
+        "hp": 1,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 2,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": "reflect",
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": false
+      },
+      {
+        "id": "p2",
+        "name": "乙",
+        "hp": 3,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 2,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      },
+      {
+        "id": "p3",
+        "name": "丙",
+        "hp": 2,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 1,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      }
+    ],
+    "activatedFlaws": [],
+    "seat": 0,
+    "view": "play",
+    "developer": false,
+    "seed": null,
+    "challenge": {
+      "title": "残局 · 最后两回合",
+      "description": "甲只剩一点生命，背包还有反弹。设法在第 25 回合结束前扭转排名。"
+    },
+    "controls": [
+      {
+        "default": "manual",
+        "preset": null
+      },
+      {
+        "default": "ai",
+        "preset": null
+      },
+      {
+        "default": "ai",
+        "preset": null
+      }
+    ]
+  },
+  {
+    "app": "波波攒",
+    "kind": "position",
+    "formatVersion": 1,
+    "engineVersion": "0.2.0",
+    "rulesVersion": "2026-12-14",
+    "ruleset": "standard",
+    "phase": "choosing",
+    "round": 1,
+    "maxRounds": 25,
+    "maxZan": 25,
+    "players": [
+      {
+        "id": "p1",
+        "name": "甲",
+        "hp": 6,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 6,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": false
+      },
+      {
+        "id": "p2",
+        "name": "乙",
+        "hp": 6,
+        "silenceThreshold": 6,
+        "maxHp": 6,
+        "zan": 6,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      },
+      {
+        "id": "p3",
+        "name": "丙",
+        "hp": 100,
+        "silenceThreshold": 6,
+        "maxHp": 100,
+        "zan": 3,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      },
+      {
+        "id": "p4",
+        "name": "丁",
+        "hp": 100,
+        "silenceThreshold": 60,
+        "maxHp": 100,
+        "zan": 3,
+        "infinity": false,
+        "flaw": 0,
+        "pendingFlaw": 0,
+        "hasFist": false,
+        "fistsReceived": 0,
+        "chargedRound": null,
+        "temporarySkill": null,
+        "alive": true,
+        "defense": null,
+        "deathRound": null,
+        "deathTier": null,
+        "isAI": true
+      }
+    ],
+    "activatedFlaws": [],
+    "seat": 0,
+    "view": "admin",
+    "developer": true,
+    "seed": null,
+    "challenge": {
+      "title": "实验 · 百血与沉默",
+      "description": "丙丁都是百血，但沉默阈值不同。给甲乙指定相同攻击，比较两人的后续行动。"
+    },
+    "controls": [
+      {
+        "default": "manual",
+        "preset": null
+      },
+      {
+        "default": "ai",
+        "preset": null
+      },
+      {
+        "default": "ai",
+        "preset": null
+      },
+      {
+        "default": "ai",
+        "preset": null
+      }
+    ]
+  }
+]

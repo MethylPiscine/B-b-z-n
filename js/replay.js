@@ -1,241 +1,489 @@
-/*
- * 波波攒 · 对局复盘
- *
- * 数据格式（ver26.11.09 新存档）：
- *   { initialPlayers, snapshots: [{round, players}], history: [{round, actions, log}] }
- *
- * 用法：
- *   BoBoZanReplay.open(saveJson)     // 从结束页打开
- *   BoBoZanReplay.openUpload()       // 让用户上传 JSON
- */
-(function (root) {
+/* 整局复盘只读存档。回合游标定位快照，步骤游标定位同回合的声明和判定。 */
+(function(root) {
   "use strict";
+  const F=root.BoBoZanFiles, Motion=root.BoBoZanMotion, Board=root.BoBoZanBoard;
+  const $=id=>document.getElementById("replay"+id);
+  const overlay=$("Overlay");
+  overlay.innerHTML=`
+    <section class="overlay-card replay-card">
+      <header class="rp-row">
+        <h2 id="replayTitle">对局复盘</h2>
+        <button id="replayUpload" class="ghost-btn">导入对局</button>
+        <input id="replayFile" type="file" accept=".json,application/json" hidden>
+        <button id="replaySave" class="ghost-btn">保存整局</button>
+        <button id="replayCloseBtn" class="ghost-btn">关闭</button>
+      </header>
+      <div id="replayMsg" role="status"></div>
+      <div id="replayDeck" hidden>
+        <div class="rp-row rp-time">
+          <button id="replayPrevBtn">上一回合</button>
+          <select id="replayRound" aria-label="跳到回合"></select>
+          <button id="replayNextBtn">下一回合</button>
+          <input id="replaySlider" type="range" min="0" step="1" aria-label="回合进度">
+          <span id="replayProgress"></span>
+        </div>
+        <div class="rp-layout">
+          <div class="rp-stage">
+            <div class="rp-row rp-stage-head"><strong id="replayMeta"></strong><span id="replayPhase"></span></div>
+            <div id="replayBoard" class="circle-board"></div>
+            <div id="replayBar" class="rp-row">
+              <button id="replayPlayBtn" class="primary-btn">播放</button>
+              <button id="replayAgain">重播本回合</button>
+              <select id="replaySpeed" aria-label="播放速度">
+                <option value=".5">0.5×</option><option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option>
+              </select>
+            </div>
+            <div class="rp-row rp-steps">
+              <button id="replayStepPrev">上一步</button>
+              <select id="replayStep" aria-label="跳到声明或判定轮"></select>
+              <button id="replayStepNext">下一步</button>
+            </div>
+            <p id="replayHint"></p>
+            <section class="rp-take" aria-label="从本回合重新开始">
+              <div class="rp-row">
+                <select id="replayView" aria-label="接管视角">
+                  <option value="play">游玩视角</option><option value="admin">管理员视角</option>
+                </select>
+                <button id="replayExtract">导出局面</button>
+                <button id="replayTakeover">接管本回合</button>
+              </div>
+              <p id="replayTakeHint" role="status"></p>
+            </section>
+          </div>
+          <aside class="rp-side">
+            <div class="rp-row">
+              <label>观察席 <select id="replaySeat"></select></label>
+              <label><input type="checkbox" id="replayReveal"> 显示全部出招</label>
+            </div>
+            <div id="replayStats"></div>
+            <div id="replayActions"></div>
+            <details id="replayMods" hidden><summary>管理员修改</summary><div></div></details>
+            <div class="rp-row rp-log-head"><strong>结算记录</strong><small id="replayLogTag"></small></div>
+            <div id="replayLog" class="log-list"></div>
+            <div id="replayResult"></div>
+          </aside>
+        </div>
+      </div>
+    </section>`;
+  const text=(tag,content,cls="")=>{
+    const el=document.createElement(tag);
+    el.textContent=content;el.className=cls;
+    return el;
+  };
+  const speed=()=>Number($("Speed").value);
+  const skill=id=>Object.hasOwn(root.BoBoZan.ACTIONS,id)?root.BoBoZan.ACTIONS[id].name:id;
+  const roundLabel=n=>"第 "+n+" 回合";
+  let data=null,frames=[],at=0,step=0,seat=0,seats=[],playing=false,controller=null;
+  let timer=null,focus=null,loadId=0;
+  const current=()=>frames[at];
+  const ended=()=>step===current().steps.length;
+  const final=()=>at===frames.length-1 && ended();
+  const mark=()=>playing?"暂停":final()?"从头播放":"播放";
 
-  function $(id) { return document.getElementById(id); }
-
-  let data = null;
-  let frames = [];
-  let index = 0;
-  let timer = null;
-  let playing = false;
-
-  function buildFrames(source) {
-    const out = [];
-    if (Array.isArray(source.initialPlayers) && source.initialPlayers.length) {
-      out.push({ round: 0, players: source.initialPlayers, entry: null });
+  function buildFrames(d) {
+    const frames=[{round:d.initialRound || d.snapshots[0]?.round || 1,initial:true,players:d.initialPlayers,steps:[]}];
+    d.snapshots.forEach((s,i)=>{
+      frames.push({...s,entry:d.history[i],before:s.before || frames.at(-1).players});
+    });
+    if(d.kind==="match" && d.round!==d.snapshots.at(-1)?.round &&
+        (d.snapshots.length || d.currentChanges?.length || d.phase==="gameover")) {
+      frames.push({round:d.round,players:d.players,tail:true,changes:d.currentChanges,steps:[]});
     }
-    (source.snapshots || []).forEach(function (snap, i) {
-      out.push({
-        round: snap.round,
-        players: snap.players || [],
-        entry: (source.history || [])[i] || null
+    return frames;
+  }
+  function prepare(f) {
+    if(f.steps) return;
+    f.steps=[];
+    const events=f.entry.events;
+    if(!events?.length || f.entry.eventsVersion!==1 ||
+      f.players.some(p=>p.temporarySkill && !Object.hasOwn(root.BoBoZan.ACTIONS,p.temporarySkill))) return;
+    // 不兼容的旧事件使用原始快照和日志，不推演缺失的伤害或出招。
+    try {
+      const actions=events.filter(e=>e.kind==="action");
+      if(actions.length!==f.before.filter(p=>p.alive).length ||
+        actions.some(e=>!Object.hasOwn(root.BoBoZan.ACTIONS,e.skill) || !Array.isArray(e.targets))) return;
+      const steps=Motion.stepsFor(f.entry,f.players,f.before);
+      if(steps.every(s=>s.seats.every(p=>Number.isFinite(p.hp) && Number.isFinite(p.zan) &&
+          [p.flaw,p.pendingFlaw,p.zanBefore,p.hpBefore].every(n=>n==null || Number.isFinite(n)) &&
+          (!p.temporarySkill || Object.hasOwn(root.BoBoZan.ACTIONS,p.temporarySkill))))) f.steps=steps;
+    } catch {f.steps=[];}
+  }
+  function stopMotion() {
+    clearTimeout(timer);
+    timer=null;
+    Motion.stop($("Bar"));
+    $("Bar").hidden=false;
+    controller=null;
+  }
+  function stateOf(p) {
+    const fist=p.hasFist?(p.chargedRound!=null && [current().round,current().round-1].includes(p.chargedRound)?"已蓄力":"持拳"):
+      p.fistsReceived?"已用拳":"无拳";
+    return [
+      p.alive?"存活":"阵亡",p.silenced?"沉默":null,"沉默阈值 "+(p.silenceThreshold??"—"),
+      "破绽 "+(p.flaw??0),"后置破绽 "+(p.pendingFlaw??0),fist,
+      "背包 "+(p.temporarySkill?skill(p.temporarySkill):"空")
+    ].filter(Boolean).join(" · ");
+  }
+  function stats() {
+    const p=seats[seat];
+    $("Stats").replaceChildren(text("b","生命 "+p.hp+" / "+(p.maxHp??"—")+"　攒 "+(p.infinity?"∞":p.zan)),
+      text("div",stateOf(p)));
+  }
+  function setSeat(i) {
+    seat=i;
+    syncTakeover();
+    $("Seat").value=String(i);
+    $("Board").querySelectorAll(".circle-node").forEach((node,j)=>{
+      node.classList.toggle("is-me",i===j);
+      node.querySelector(".you-dot")?.remove();
+      if(i===j) node.querySelector(".circle-avatar").append(text("i","观","you-dot"));
+    });
+    stats();
+    $("Actions").querySelectorAll("button").forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
+  }
+  function actions() {
+    const f=current(), all=$("Reveal").checked || ended();
+    f.steps.forEach((s,i)=>{
+      const label=all || i<=step?s.title:s.tier==="declare"?"声明":"判定";
+      $("Step").options[i+1].textContent=(i+1)+" · "+label;
+    });
+    $("Actions").replaceChildren();
+    if(!f.entry) return;
+    const names=new Map(f.before.map((p,i)=>[p.id,(i+1)+" 号"]));
+    f.entry.actions.forEach((a,i)=>{
+      const p=f.before[i];
+      if(!p) return;
+      const btn=text("button","");
+      const source=f.decisions?.[i]?.source;
+      const targets=a.targets || (a.target?[a.target]:[]);
+      const visible=all || (step>=0 && f.steps[step]?.seats[i].skill);
+      const name=(f.decisions?.[i]?.action?.type==="useTemporary"?"背包 · ":"")+
+        (a.dual?"双枪":a.name || skill(a.type) || "未知");
+      const desc=!p.alive || a.aliveAtStart===false?"已阵亡":!visible?"待揭晓":
+        name+(targets.length?" → "+targets.map(id=>names.get(id) || id).join("、"):"");
+      btn.append(text("span",(i+1)+" · "+p.name),text("b",desc),text("small",source==="ai"?"AI":source==="manual"?"手动":""));
+      btn.setAttribute("aria-pressed",String(i===seat));
+      btn.onclick=()=>setSeat(i);
+      $("Actions").append(btn);
+    });
+  }
+  function changes(f) {
+    const rows=data.kind==="match"?f.changes||[]:[];
+    const labels={hp:"生命",maxHp:"生命上限",zan:"攒",infinity:"无限攒",flaw:"破绽",pendingFlaw:"后置破绽",
+      hasFist:"持拳",chargedRound:"蓄力回合",fistsReceived:"获拳次数",temporarySkill:"背包",
+      alive:"存活",deathRound:"阵亡回合",deathTier:"阵亡速度",silenceThreshold:"沉默阈值",isAI:"AI",name:"名字"};
+    $("Mods").hidden=!rows.length;
+    const value=v=>v==null?"无":v===true?"是":v===false?"否":String(v);
+    $("Mods").querySelector("div").replaceChildren(...rows.map(c=>{
+      const i=f.players.findIndex(p=>p.id===c.playerId);
+      const label=Object.hasOwn(labels,c.field)?labels[c.field]:c.field;
+      return text("p",(i+1)+" 号 · "+label+"　"+value(c.before)+" → "+value(c.after));
+    }));
+  }
+  function controls() {
+    const f=current();
+    $("Round").value=$("Slider").value=String(at);
+    $("Progress").textContent=(at+1)+" / "+frames.length;
+    $("PlayBtn").textContent=mark();
+    $("PlayBtn").disabled=frames.length<2;
+    $("PrevBtn").disabled=at===0;
+    $("NextBtn").disabled=at===frames.length-1;
+    $("StepPrev").disabled=at===0;
+    $("StepNext").disabled=final();
+    $("Again").disabled=!f.entry;
+    $("Step").disabled=!f.entry;
+    $("Step").value=String(step);
+    $("Meta").textContent=f.initial?"开局 · "+roundLabel(f.round):roundLabel(f.round);
+    $("Hint").textContent=f.initial?"从初始局面播放，或选择回合直接查看结果。":
+      f.tail?"已到达存档记录的最后状态。":!f.steps.length?"该回合缺少可播放的事件，展示原始快照和日志。":
+      "点头像切换观察席 · 回合跳转停在结算后";
+    const result=$("Result");
+    result.hidden=!(final() && data.kind==="match" && data.phase==="gameover" && data.ranking?.length);
+    result.replaceChildren();
+    if(!result.hidden) {
+      const report=F.challengeReport(data.setup?.challenge,data,data.snapshots,data.usedAdmin);
+      if(report) result.append(text("strong",report.title),text("div",report.summary));
+      result.append(text("strong","最终排名"));
+      for(const row of data.ranking)
+        result.append(text("div","第 "+row.rank+" 名 · "+f.players.find(p=>p.id===row.playerId)?.name+" · 生命 "+row.hp));
+    }
+  }
+  function buildSteps(f) {
+    const list=$("Step");
+    list.replaceChildren();
+    if(f.entry) {
+      list.add(new Option("选招前","-1"));
+      f.steps.forEach((s,i)=>list.add(new Option("",String(i))));
+    }
+    list.add(new Option(f.initial?"开局":f.tail?"存档状态":"结算完成",String(f.steps.length)));
+  }
+
+
+  function draw(index,position,run=false) {
+    stopMotion();
+    at=index;
+    const f=current();
+    prepare(f);
+    step=position??f.steps.length;
+    playing=run && !final();
+    seats=ended()?f.players:f.before;
+    const boardPlayers=seats.map(p=>p.temporarySkill && !Object.hasOwn(root.BoBoZan.ACTIONS,p.temporarySkill)?
+      {...p,temporarySkill:null}:p);
+    Board.render($("Board"),boardPlayers,{round:f.round,ruleset:data.ruleset,mySeat:seat,
+      centerTitle:f.initial?"开局":roundLabel(f.round),onSeatClick:setSeat});
+    $("Seat").replaceChildren(...seats.map((p,i)=>new Option((i+1)+" · "+p.name,String(i))));
+    setSeat(seat);
+    buildSteps(f);
+    changes(f);
+    $("Log").replaceChildren();
+    $("LogTag").textContent="";
+    if(step>=0 && !ended()) {
+      const player=Motion.play($("Bar"),f.entry,f.players,seat,{
+        before:f.before,ruleset:data.ruleset,replay:{
+          screen:overlay,phase:$("Phase"),log:$("Log"),logTag:$("LogTag"),
+          steps:f.steps,index:step,speed:speed(),paused:!run,
+          stage(i,shown) {
+            step=i;
+            seats=shown;
+            stats();
+            actions();
+            controls();
+          },
+          health(j,hp) {
+            seats[j].hp=hp;
+            if(j===seat) stats();
+          },
+          finish(){draw(at,undefined,true);}
+        }
       });
-    });
-    return out;
+      if(run) controller=player;
+      else $("Phase").textContent=f.steps[step].title;
+      return;
+    }
+    $("Phase").textContent=f.initial?"初始局面":f.tail?"存档状态":ended()?"结算完成":"选招前";
+    controls();
+    actions();
+    if(f.entry && ended()) {
+      for(const line of f.entry.log) $("Log").append(text("div",line.text,"log-line"));
+    } else $("Log").append(text("div",f.tail?"本回合没有结算记录。":"等待播放","empty-log"));
+    if(playing) timer=setTimeout(()=>advance(true),750/speed());
   }
 
-  function speed() {
-    const sel = $("replaySpeed");
-    return sel ? Number(sel.value) || 1400 : 1400;
+  function advance(run=false) {
+    if(!ended()) draw(at,step+1,run);
+    else if(!final()) draw(at+1,frames[at+1].entry?-1:0,run);
   }
-
-  function stopTimer() {
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-    }
-    playing = false;
-    const btn = $("replayPlayBtn");
-    if (btn) btn.textContent = "▶";
+  function toggle() {
+    if(!data || frames.length<2) return;
+    if(controller) {
+      controller.toggle();
+      playing=!playing;
+      controls();
+    } else if(playing) {
+      clearTimeout(timer);
+      playing=false;
+      controls();
+    } else if(final()) draw(0,0,true);
+    else advance(true);
   }
+  $("PlayBtn").onclick=toggle;
+  $("Again").onclick=()=>draw(at,current().steps.length?0:-1,true);
+  $("StepPrev").onclick=()=>current().entry && step>=0 ? draw(at,step-1) : draw(at-1);
+  $("StepNext").onclick=()=>advance();
+  $("Step").onchange=e=>draw(at,Number(e.target.value));
+  $("PrevBtn").onclick=()=>draw(at-1);
+  $("NextBtn").onclick=()=>draw(at+1);
+  $("Round").onchange=$("Slider").oninput=e=>draw(Number(e.target.value));
+  $("Speed").onchange=()=>controller?.rate(speed());
+  $("Seat").onchange=e=>setSeat(Number(e.target.value));
+  $("Reveal").onchange=actions;
 
-  function startTimer() {
-    stopTimer();
-    playing = true;
-    const btn = $("replayPlayBtn");
-    if (btn) btn.textContent = "⏸";
-    timer = setInterval(function () {
-      if (index >= frames.length - 1) {
-        stopTimer();
-        return;
-      }
-      index++;
-      renderFrame();
-    }, speed());
+  function show() {
+    if(overlay.hidden) {
+      focus=document.activeElement;
+      $("Deck").closest(".replay-card").scrollTop=0;
+    }
+    overlay.hidden=false;
+    $("CloseBtn").focus();
+    $("Msg").textContent="";
+    $("Save").disabled=!data;
+    $("Deck").hidden=!data;
   }
-
-  function togglePlay() {
-    if (playing) stopTimer();
-    else startTimer();
+  // 切换步骤只改变播放进度，接管始终定位当前回合的选招起点。
+  let takeover=null, source=null, official=[], catalogPending=false;
+  function syncTakeover() {
+    const f=current(), round=f.round;
+    const before=data.snapshots[round-data.initialRound]?.before ??
+      (data.phase==="choosing" && round===data.round?data.players:null);
+    const reason=data.kind!=="match" || data.rulesVersion!==F.RULES?"旧版对局仅供查看，无法提取或接管。":
+      !before?"此处没有可接管的选招状态。":catalogPending?"正在核对官方题目…":
+      !official?"官方题目目录加载失败，请重新导入对局。":
+      $("View").value==="play" && !before[seat].alive?"本席选招前已阵亡，请换席或切换到管理员。":"";
+    $("Extract").disabled=$("Takeover").disabled=!!reason;
+    $("TakeHint").textContent=reason || roundLabel(round)+"选招前 · "+(seat+1)+" 号 · 仅保留官方题目的初始预设";
+    $("Takeover").textContent=takeover?"接管本回合":"新标签页接管";
   }
-
-  function renderFrame() {
-    if (!frames.length) return;
-    index = Math.max(0, Math.min(index, frames.length - 1));
-    const frame = frames[index];
-
-    const board = $("replayBoard");
-    if (board) {
-      if (root.BoBoZanBoard && frame.players.length) {
-        root.BoBoZanBoard.render(board, frame.players, {
-          round: frame.round || 0,
-          centerTitle: frame.round ? "第 " + frame.round + " 回合" : "开局",
-          centerMode: "复盘",
-          centerHint: "用下方按钮或进度条查看每一回合",
-          adminMode: false
-        });
-      } else {
-        board.innerHTML = '<div class="replay-empty">这个存档没有可显示的玩家快照。</div>';
-      }
-    }
-
-    const meta = $("replayMeta");
-    if (meta) {
-      if (frame.entry) {
-        const acts = (frame.entry.actions || []).map(function (a) {
-          const target = a.targets && a.targets.length ? " → " + a.targets.join("、")
-            : (a.target ? " → " + a.target : "");
-          return (a.name || a.type) + target;
-        }).join(" ｜ ");
-        meta.textContent = "第 " + frame.round + " 回合：" + acts;
-      } else {
-        meta.textContent = "开局状态";
-      }
-    }
-
-    const log = $("replayLog");
-    if (log) {
-      if (frame.entry && frame.entry.log && frame.entry.log.length) {
-        log.innerHTML = frame.entry.log.map(function (line) {
-          return '<div class="log-line kind-' + (line.kind || "info") + '">' +
-            escapeHtml(line.text) + "</div>";
-        }).join("");
-      } else {
-        log.innerHTML = '<div class="empty-log">开局状态，还没有结算记录。</div>';
-      }
-    }
-
-    const slider = $("replaySlider");
-    if (slider) {
-      slider.max = String(Math.max(0, frames.length - 1));
-      slider.value = String(index);
-    }
-    const progress = $("replayProgress");
-    if (progress) progress.textContent = (index + 1) + " / " + frames.length;
-
-    const title = $("replayTitle");
-    if (title) {
-      title.textContent = data && data.room
-        ? "对局复盘 · 房间 " + data.room
-        : "对局复盘";
-    }
+  function needsCatalog(record) {
+    const controls=record.setup?.controls;
+    return record.rulesVersion===F.RULES && Array.isArray(controls) && controls.some(c=>c?.preset);
   }
-
-  function escapeHtml(value) {
-    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+  async function catalog(record) {
+    if(!needsCatalog(record)) return [];
+    const res=await fetch("js/data/positions.json",{cache:"no-cache"});
+    if(!res.ok) throw new Error("无法读取官方题目目录");
+    return (await res.json()).map(F.readPosition);
+  }
+  function loadCatalog(record) {
+    catalogPending=needsCatalog(record);
+    official=[];
+    if(!catalogPending) return;
+    catalog(record).catch(()=>null).then(items=>{
+      if(data!==record) return;
+      official=items;
+      catalogPending=false;
+      syncTakeover();
     });
   }
+  function perform(start) {
+    if(playing) toggle();
+    const round=current().round, options={seat,view:$("View").value};
+    try {
+      if(!start) {
+        const pos=F.replayPositions(data,official).extract(round,options);
+        return download(pos,"第"+round+"回合选招前局面");
+      }
+      if(!takeover) return sendToLocal({source,round,options});
+      takeover(source,round,options,official);
+      close();
+    } catch(error) {
+      $("TakeHint").textContent=error.message;
+    }
+  }
+  $("View").onchange=syncTakeover;
+  $("Extract").onclick=()=>perform(false);
+  $("Takeover").onclick=()=>perform(true);
 
-  function open(source) {
-    if (!source || !Array.isArray(source.snapshots) || !source.snapshots.length) {
-      alert("这个存档缺少回合快照，无法精确复盘。请使用 ver26.11.09 之后保存的 JSON。");
+  // 只在同源的两个页面之间传一次复盘。URL 和本地存储均不包含对局内容。
+  function sendToLocal(payload) {
+    const child=root.open("index.html#replay-takeover","_blank");
+    if(!child) throw new Error("浏览器阻止了新标签页，请允许弹窗或导出局面。");
+    function ready(event) {
+      if(event.source!==child || event.origin!==location.origin || event.data!=="bobozan:ready") return;
+      cleanup();
+      child.postMessage({type:"bobozan:takeover",...payload},location.origin);
+    }
+    function cleanup() {
+      clearTimeout(timeout);
+      root.removeEventListener("message",ready);
+    }
+    const timeout=setTimeout(()=>{
+      cleanup();
+      if(source===payload.source) $("TakeHint").textContent="新标签页未响应，请重试或导出局面。";
+    },30000);
+    root.addEventListener("message",ready);
+  }
+  function bindTakeover(fn) {
+    takeover=fn;
+    if(location.hash!=="#replay-takeover" || !root.opener) return;
+    const parent=root.opener;
+    async function receive(event) {
+      if(event.origin!==location.origin || event.source!==parent || event.data?.type!=="bobozan:takeover") return;
+      root.removeEventListener("message",receive);
+      history.replaceState(null,"",location.pathname+location.search);
+      const {source,round,options}=event.data;
+      try {fn(source,round,options,await catalog(source));}
+      catch(error) {
+        open(source);
+        $("Msg").textContent="接管失败 · "+error.message;
+      }
+    }
+    root.addEventListener("message",receive);
+    parent.postMessage("bobozan:ready",location.origin);
+  }
+
+  function open(input,readOnlySource=false) {
+    ++loadId;
+    try {
+      const checked=F.readMatch(input);
+      data=checked;
+      source=readOnlySource?input:checked;
+      loadCatalog(data);
+      $("View").value=data.setup?.view==="admin"?"admin":"play";
+      frames=buildFrames(data);
+      seat=Number.isInteger(data.setup?.seat) && data.initialPlayers[data.setup.seat]?data.setup.seat:0;
+      $("Title").textContent=["整局复盘",data.ruleset==="melee"?"肉搏模式":data.ruleset==="standard"?"一般模式":"",
+        data.branch?.name].filter(Boolean).join(" · ");
+      $("Reveal").checked=false;
+      $("Mods").open=false;
+      $("Slider").max=String(frames.length-1);
+      $("Round").replaceChildren(...frames.map((f,i)=>new Option(f.initial?"开局":
+        roundLabel(f.round)+(f.tail?" · 存档":""),String(i))));
+      show();
+      draw(0);
+      return true;
+    } catch(error) {
+      if(playing) toggle();
+      show();
+      $("Msg").textContent="无法载入对局 · "+error.message;
       return false;
     }
-    data = source;
-    frames = buildFrames(source);
-    index = 0;
-    const overlay = $("replayOverlay");
-    if (overlay) overlay.hidden = false;
-    renderFrame();
-    return true;
   }
-
   function openUpload() {
-    const overlay = $("replayOverlay");
-    if (overlay) overlay.hidden = false;
-    const board = $("replayBoard");
-    if (board) board.innerHTML = '<div class="replay-empty">点击下方「上传 JSON」选择一份新存档。</div>';
-    const meta = $("replayMeta");
-    if (meta) meta.textContent = "等待上传存档…";
-    const log = $("replayLog");
-    if (log) log.innerHTML = "";
-    const slider = $("replaySlider");
-    if (slider) { slider.max = "0"; slider.value = "0"; }
-    const progress = $("replayProgress");
-    if (progress) progress.textContent = "0 / 0";
-    const file = $("replayFile");
-    if (file) file.click();
+    if(playing) toggle();
+    show();
+    $("File").click();
   }
-
-  function close() {
-    stopTimer();
-    const overlay = $("replayOverlay");
-    if (overlay) overlay.hidden = true;
-  }
-
-  function bind() {
-    const closeBtn = $("replayCloseBtn");
-    if (closeBtn) closeBtn.addEventListener("click", close);
-
-    const prev = $("replayPrevBtn");
-    if (prev) prev.addEventListener("click", function () {
-      stopTimer();
-      if (index > 0) { index--; renderFrame(); }
-    });
-
-    const next = $("replayNextBtn");
-    if (next) next.addEventListener("click", function () {
-      stopTimer();
-      if (index < frames.length - 1) { index++; renderFrame(); }
-    });
-
-    const play = $("replayPlayBtn");
-    if (play) play.addEventListener("click", togglePlay);
-
-    const slider = $("replaySlider");
-    if (slider) slider.addEventListener("input", function () {
-      stopTimer();
-      index = Number(slider.value) || 0;
-      renderFrame();
-    });
-
-    const speedSel = $("replaySpeed");
-    if (speedSel) speedSel.addEventListener("change", function () {
-      if (playing) startTimer();
-    });
-
-    const file = $("replayFile");
-    if (file) file.addEventListener("change", function () {
-      const f = file.files && file.files[0];
-      if (!f) return;
-      const reader = new FileReader();
-      reader.onload = function () {
-        try {
-          const parsed = JSON.parse(String(reader.result || ""));
-          if (!open(parsed)) return;
-          const msg = $("replayMsg");
-          if (msg) { msg.textContent = "已载入：" + f.name; msg.className = "online-msg ok"; }
-        } catch (error) {
-          const msg = $("replayMsg");
-          if (msg) { msg.textContent = "JSON 解析失败：" + error.message; msg.className = "online-msg"; }
-        } finally {
-          file.value = "";
-        }
-      };
-      reader.readAsText(f, "utf-8");
-    });
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bind);
-  } else {
-    bind();
-  }
-
-  root.BoBoZanReplay = {
-    open: open,
-    openUpload: openUpload,
-    close: close
+  $("Upload").onclick=openUpload;
+  $("File").onchange=e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+    const id=++loadId;
+    e.target.value="";
+    const reader=new FileReader();
+    reader.onload=()=>{
+      if(id===loadId && open(reader.result)) $("Msg").textContent="已载入 · "+file.name;
+    };
+    reader.onerror=()=>{if(id===loadId) $("Msg").textContent="文件读取失败，请重新选择。";};
+    reader.readAsText(file);
   };
-})(typeof window !== "undefined" ? window : this);
+  function download(record,label) {
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([F.stringify(record)],{type:"application/json"}));
+    a.download="波波攒-"+label+"-"+Date.now()+".json";
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }
+  $("Save").onclick=()=>download(data,"整局复盘");
+  function close() {
+    ++loadId;
+    stopMotion();
+    playing=false;
+    data=source=null;
+    frames=[];
+    seats=[];
+    overlay.hidden=true;
+    $("Title").textContent="对局复盘";
+    focus?.focus();
+  }
+  $("CloseBtn").onclick=close;
+  document.addEventListener("keydown",event=>{
+    if(overlay.hidden) return;
+    event.stopPropagation();
+    if(event.key==="Tab") {
+      const items=Array.from(overlay.querySelectorAll("button:enabled,select:enabled,input:enabled,summary"))
+        .filter(el=>el.getClientRects().length);
+      const end=event.shiftKey?items[0]:items.at(-1);
+      if(event.target===end) {
+        event.preventDefault();
+        (event.shiftKey?items.at(-1):items[0]).focus();
+      }
+      return;
+    }
+    if(event.key==="Escape") close();
+    else if(event.key===" " && !event.target.closest?.("input,select,button,summary")) toggle();
+    else return;
+    event.preventDefault();
+  },true);
+  root.BoBoZanReplay={open,openUpload,close,bindTakeover};
+})(window);

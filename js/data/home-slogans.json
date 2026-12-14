@@ -1,0 +1,42 @@
+[
+  {
+    "sentence": "一起来玩波波攒吧！",
+    "weight": 2
+  },
+  {
+    "sentence": "<del>友尽</del>增进友谊的多人小游戏",
+    "weight": 2
+  },
+  {
+    "sentence": "绝对不能错过的超新回合制游戏！",
+    "weight": 2
+  },
+  {
+    "sentence": "喵喵喵...？",
+    "weight": 0.05
+  },
+  {
+    "sentence": "~哒→ 哒↗ 哒 — 哒↘ 哒↓~",
+    "weight": 0.05
+  },
+  {
+    "sentence": "Ciallo～(∠・ω< )⌒★",
+    "weight": 0.01
+  },
+  {
+    "sentence": "遇见了同速的技能......会发生什么呢？",
+    "weight": 1
+  },
+  {
+    "sentence": "「刀」虽然伤害低，但是速度很快哦！",
+    "weight": 1
+  },
+  {
+    "sentence": "无限攒~超燃爆睡三回合~zzz",
+    "weight": 0.5
+  },
+  {
+    "sentence": "如果被速度更快的技能杀死，原本的使用技能无法生效",
+    "weight": 1
+  }
+]

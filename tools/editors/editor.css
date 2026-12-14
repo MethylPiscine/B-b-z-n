@@ -1,0 +1,33 @@
+.developer-editor main { width: min(1120px, calc(100% - 32px)); margin: 24px auto; }
+.editor-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.editor-top h1 { font-family: var(--serif); font-size: 24px; margin: 0 auto 0 0; }
+.editor-layout { display: grid; grid-template-columns: minmax(250px, 4fr) minmax(0, 6fr); gap: 16px; }
+.editor-list, .editor-detail { padding: 16px; }
+.editor-list section + section { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.category-settings { margin: 6px 0 10px; font-size: 14px; }
+.category-settings summary { cursor: pointer; color: var(--red-dark); }
+.category-settings label { display: block; margin: 8px 0; }
+.category-settings textarea { display: block; width: 100%; margin-top: 4px; resize: vertical; }
+.editor-line { display: flex; align-items: center; gap: 5px; margin: 5px 0; }
+.editor-line input, .editor-pick { min-width: 0; flex: 1; text-align: left; }
+.editor-line .ghost-btn { padding: 5px 9px; }
+.editor-detail { align-self: start; position: sticky; top: 12px; }
+.editor-detail h2 { margin-top: 0; }
+.editor-detail label { display: block; margin: 9px 0; }
+.editor-fields { display: grid; grid-template-columns: minmax(0, 1fr) 115px; gap: 12px; }
+.developer-editor input:not([type="checkbox"]), .developer-editor textarea, .developer-editor select {
+  background: var(--card); border: 1px solid var(--line-strong); border-radius: 6px;
+  padding: 7px; font: inherit; color: var(--ink);
+}
+.editor-detail textarea, .editor-fields input, .editor-fields select { width: 100%; margin-top: 4px; }
+.editor-detail textarea { resize: vertical; }
+.editor-pick[aria-pressed="true"] { border-color: var(--red); color: var(--red-dark); background: var(--red-soft); }
+.editor-status { min-height: 1.5em; color: var(--ink-soft); margin: 0 0 8px; }
+[draggable="true"] { cursor: grab; }
+.drop-before { box-shadow: inset 0 3px var(--red); }
+.drop-after { box-shadow: inset 0 -3px var(--red); }
+@media (max-width: 680px) {
+  .editor-layout { grid-template-columns: 1fr; }
+  .editor-detail { position: static; order: -1; }
+  .editor-list { max-height: 55vh; overflow-y: auto; }
+}

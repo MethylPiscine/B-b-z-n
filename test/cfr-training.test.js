@@ -73,5 +73,76 @@ for (const ruleset of ["standard","melee"]) {
     assert.throws(() => Table.importEntries({
       ...meta, version:3, rulesVersion:"2026-12-08", fields:meta.fields+",remaining", entries:[]
     }),/策略版本/);
+    if (ruleset === "standard") {
+      assert.throws(() => Table.importEntries({
+        ...meta, version:3, rulesVersion:"2026-12-12", fields:meta.fields+",remaining", entries:[]
+      }),/策略版本/);
+      assert.throws(() => Table.importEntries({
+        ...meta, version:3, rulesVersion:"2026-12-09", fields:meta.fields+",remaining", entries:[]
+      }),/策略版本/);
+    }
   });
 }
+
+test("ver0.20 双人策略不匹配超出训练血量或自定义沉默阈值", () => {
+  const table = Table.createTable();
+  const standard = Engine.createGame({ruleset:"standard"});
+  const options = Engine.getLegalActions(standard,"p1");
+  const data = {
+    ...table.metadata("standard"),
+    entries:[{key:table.stateKey(standard,0),avg:options.map(() => 1/options.length)}]
+  };
+  table.importEntries(data);
+  assert.ok(table.lookup(standard,"p1"));
+  standard.players[1].hp = 7;
+  assert.equal(table.lookup(standard,"p1"),null);
+  standard.players[1].hp = 6;
+  standard.players[1].silenceThreshold = 5;
+  assert.equal(table.lookup(standard,"p1"),null);
+});
+
+for (const ruleset of ["standard","melee"]) {
+  test(ruleset+" 多人残局只按存活的两个座位查表，保留回合和真实目标",()=>{
+    const table=Table.createTable();
+    const s=Engine.createGame({ruleset,players:[{},{hp:4},{},{hp:6,zan:1}]});
+    s.round=19;
+    const meta=table.metadata(ruleset);
+    const pair={...s,players:[s.players[1],s.players[3]]};
+    const options=Engine.getLegalActions(pair,"p4");
+    const key=table.stateKey(pair,1).concat(7);
+    const avg=options.map(o=>Number(o.type==="dian"));
+    table.importEntries({...meta,version:3,fields:meta.fields+",remaining",entries:[{key,avg}]});
+    assert.equal(table.choose(s,"p4"),null);
+    for (const i of [0,2]) Object.assign(s.players[i],{alive:false,hp:0,silenceThreshold:10});
+    const before=structuredClone(s);
+    assert.deepEqual(table.choose(s,"p4"),{type:"dian",target:"p2"});
+    assert.deepEqual(table.best(s,"p4"),{type:"dian",target:"p2"});
+    assert.equal(table.choose(s,"p1"),null);
+    assert.equal(table.choose(s,"p2"),null);
+    assert.deepEqual(s,before);
+    s.round++;
+    assert.equal(table.choose(s,"p4"),null);
+  });
+}
+
+test("联机显式路径先校验再启用，错误文件不能覆盖现有表",async t=>{
+  const fs=require("node:fs"),path=require("node:path");
+  const dir=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"bzn-table-"));
+  const prev=process.env.BOBOZAN_CFR_TABLE;
+  t.after(()=>{
+    if(prev===undefined) delete process.env.BOBOZAN_CFR_TABLE;
+    else process.env.BOBOZAN_CFR_TABLE=prev;
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  const table=Table.createTable(),s=Engine.createGame({});
+  const avg=Engine.getLegalActions(s,"p1").map(o=>Number(o.type==="zan"));
+  const file=process.env.BOBOZAN_CFR_TABLE=path.join(dir,"sample.json");
+  fs.writeFileSync(file,JSON.stringify({...table.metadata("standard"),entries:[{key:table.stateKey(s,0),avg}]}));
+  assert.equal(await table.preloadServer("standard"),true);
+  fs.writeFileSync(file,'{"version":3}');
+  assert.equal(await table.preloadServer("standard"),false);
+  assert.deepEqual(table.choose(s,"p1"),{type:"zan"});
+  const empty=Table.createTable();
+  assert.equal(await empty.preloadServer("standard"),false);
+  assert.equal(empty.choose(s,"p1"),null);
+});

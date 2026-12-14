@@ -38,7 +38,8 @@ test("三人 AI 混战能正常跑完并分出胜负（带回合上限）", func
   let rounds = 0;
   while (s.phase !== "gameover" && rounds < 60) {
     // 走入口（2 人残局时自动切回双人搜索）
-    const moves = s.players.filter(function (pl) { return pl.alive; }).map(function (pl) {
+    const moves = s.players.map(function (pl) {
+      if (!pl.alive) return null;
       return AI.choose(s, pl.id);
     });
     Engine.resolveRound(s, moves);
@@ -82,4 +83,20 @@ test("入口自动路由：3 人局走多人策略，不崩溃", function () {
   const legal = Engine.getLegalActions(s, "p1");
   assert.ok(legal.some(function (opt) { return opt.type === move.type; }),
     "3 人局入口应给出合法操作，实际是 " + move.type);
+});
+
+test("多人决策不改原局面，跨空席与两套规则保持合法，查询可复现", () => {
+  for (const ruleset of ["standard","melee"]) {
+    const s = Engine.createGame({ruleset,players:Array.from({length:8},(_,i)=>({zan:i%5}))});
+    s.players[1].alive = false;
+    s.players[1].hp = 0;
+    const before = structuredClone(s);
+    const id = s.players[6].id;
+    const rows = Multi.distribution(s,id);
+    assert.deepEqual(Multi.distribution(s,id),rows);
+    assert.ok(Math.abs(rows.reduce((sum,row)=>sum+row.prob,0)-1)<1e-9);
+    assert.deepEqual(AI.best(s,id),Multi.best(s,id));
+    assert.ok(Engine.getLegalActions(s,id).some(o=>o.type===AI.choose(s,id,()=>0.5).type));
+    assert.deepEqual(s,before);
+  }
 });

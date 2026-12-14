@@ -1,0 +1,275 @@
+/* 临时技能与选招预览 */
+.temporary-slot-button[data-stored], .temporary-badge[data-stored] {
+  color:var(--group-color); border:2px solid var(--group-color); background:var(--group-fill);
+}
+.draft-skill::before {
+  content:""; position:absolute; inset:-9px; border-radius:50%; border:2px dashed var(--group-color);
+}
+.circle-board.with-draft .circle-center { visibility:hidden; }
+.motion-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; z-index:1; }
+.route { color:var(--group-color); }
+.route path:not(.route-tip) { stroke:currentColor; stroke-width:2.5; fill:none; stroke-linecap:round; }
+.route path.line-shadow { stroke:#fffdf9; stroke-width:6; opacity:.8; }
+.route .route-tip { fill:currentColor; }
+.route-draft { stroke-dasharray:6 7; }
+.route-line { stroke-dasharray:100; animation:trace-route calc(var(--duration)*.32) ease-out both; }
+.route-label { text-anchor:middle; dominant-baseline:central; fill:currentColor; font:700 13px var(--sans); stroke:var(--card); stroke-width:6; paint-order:stroke; }
+.route.miss, .route.cancel { opacity:.65; }
+@keyframes trace-route { from { stroke-dashoffset:100; } to {stroke-dashoffset:0;} }
+
+
+/* 结算仅占用原圆桌和一行控制条。 */
+.round-strip {
+  display:flex; gap:10px; align-items:center; flex:none; margin:6px auto 0; width:min(900px,100%);
+  background:var(--card); border:1px solid var(--line); border-radius:14px; padding:5px 8px;
+}
+.duel-layout .round-strip { width:min(1120px,100%); }
+.round-strip .motion-controls { display:flex; align-items:center; gap:6px; min-width:0; margin-right:auto; }
+.round-strip button,.motion-step {
+  min-height:32px; font:600 12px var(--sans); padding:5px 11px; border-radius:9px; white-space:nowrap;
+}
+.motion-step,.motion-button {
+  color:var(--ink-soft); background:var(--paper); border:1px solid var(--line); cursor:pointer;
+}
+.motion-step { width:166px; color:var(--ink); min-width:0; }
+.motion-button:hover,.motion-step:hover { border-color:var(--ink-soft); }
+.round-slogan { font-size:12px; color:var(--ink-soft); }
+.round-strip:not(.motion-complete) .round-slogan { display:none; }
+.settling .choice-panel:not(.planning) .action-grid { opacity:.48; filter:grayscale(.45); }
+.settling .choice-panel:not(.planning) .is-selected { outline:none; box-shadow:none; }
+.settling .choice-panel .confirm-bar,.settling .circle-center,.settling .seat-history,
+.settling #onlineNextRoundBtn,.settling #onlineSpectatorExitBtn { display:none; }
+.settling .circle-node { cursor:default; }
+.settling .circle-node .mini-status.normal { visibility:hidden; }
+.settling .circle-avatar[data-guard]::after {
+  content:""; position:absolute; inset:-7px; border:3px solid var(--group-color); border-radius:50%;
+  box-shadow:0 0 0 2px var(--group-fill);
+}
+.settling .circle-avatar[data-guard=reflect]::after { border:5px double var(--group-color); }
+.settling .circle-avatar[data-guard=flash]::after,.settling .circle-avatar[data-guard=barrier]::after { border-color:#6340b4 #b3332a; }
+.settling .circle-avatar[data-guard=flash]::after { transform:rotate(45deg); border-radius:28%; }
+.settling .circle-avatar:not([data-guard])::after { display:none; }
+.settling .circle-avatar { box-shadow:var(--shadow-sm); }
+.motion-progress { position:absolute; bottom:0; left:1%; height:3px; max-width:98%; background:var(--teal); border-radius:4px; }
+.motion-callout {
+  position:absolute; left:50%; top:calc(100% - 17px); transform:translateX(-50%);
+  width:max-content; max-width:165px; padding:4px 8px; border-radius:9px;
+  font:600 12px/1.35 var(--mixed-font); background:var(--ink); color:var(--card); z-index:5;
+  animation:effect-in var(--duration) both;
+}
+.motion-callout b { font-weight:700; }
+.motion-callout b+span { margin-left:5px; font-size:11px; font-weight:500; }
+.declaring .motion-callout {
+  color:var(--group-color); background:var(--group-fill); border:1px solid var(--group-color);
+  animation:announce var(--duration) both;
+}
+.motion-token {
+  position:absolute; right:-4px; bottom:-3px; display:grid; place-items:center;
+  width:22px; height:22px; border-radius:50%; background:var(--group-fill); color:var(--group-color);
+  border:1px solid var(--group-color); font:600 14px var(--emoji-font);
+}
+.settling .circle-board:not(.declaring) .route-line { stroke-width:4; }
+.settling .declaring .route-line { stroke-width:1.6; stroke-dasharray:none; animation:none; }
+.settling .declaring .motion-lines { animation:announce var(--duration) both; }
+.settling .circle-board:not(.declaring) .route-tip,.settling .circle-board:not(.declaring) .route-label {
+  animation:impact-label var(--duration) both;
+}
+.settling .motion-hit { animation:motion-hit var(--duration) both; }
+.settling .circle-board * { animation-play-state:var(--motion-state,running)!important; }
+.settling .circle-board.still * { animation:none!important; }
+@keyframes announce { 0%,100% {opacity:0} 16%,76% {opacity:1} }
+@keyframes impact-label { 0%,23% {opacity:0} 31%,100% {opacity:1} }
+@keyframes effect-in { 0%,29% {opacity:0;translate:0 5px} 42%,100% {opacity:1;translate:0 0} }
+@keyframes motion-hit { 31%,60% { scale:1 } 45% { scale:.88;box-shadow:0 0 0 10px #c7334638; } }
+@media(max-width:700px) {
+  .round-strip { gap:4px; padding:4px; flex-wrap:wrap; }
+  .motion-step { width:130px; }
+  .round-strip button,.motion-step { font-size:11px; padding:5px 7px; }
+  .round-strip .motion-controls { gap:3px; flex:1; }
+  .round-strip .round-slogan { display:none; }
+  .motion-token { width:16px; height:16px; font-size:11px; }
+  .motion-callout { top:100%; max-width:94px; font-size:10px; padding:2px 4px; }
+  .motion-callout b+span { font-size:9px; }
+  .motion-callout { max-width:90px; }
+  .motion-callout b+span { display:none; }
+  .settling .circle-board:is([data-seats="6"],[data-seats="7"],[data-seats="8"]) .motion-callout {
+    max-width:80px; white-space:nowrap;
+  }
+  .settling .circle-board .motion-callout { z-index:4; }
+  .motion-step { max-width:37vw; }
+  .route-label { font-size:11px; }
+}
+
+.route-pulse {
+  fill:currentColor; stroke:var(--card); stroke-width:1.5;
+  animation:route-travel calc(var(--duration)*.32) ease-out both;
+}
+.still .route-pulse { display:none; }
+@keyframes route-travel {
+  0% { offset-distance:0%; opacity:0; }
+  12%,88% { opacity:1; }
+  100% { offset-distance:100%; opacity:0; }
+}
+
+
+/* 吸的方向始终从被吸座位指向吸取者。 */
+.siphon .rim,.siphon .channel { fill:none; stroke:var(--group-color); stroke-width:12; }
+.siphon .channel { stroke:var(--group-fill); stroke-width:8; }
+.siphon .mouth { fill:var(--group-color); }
+.siphon.draft path:not(.mouth) { stroke-dasharray:9 6; }
+.siphon.flashing { animation:lane-check var(--duration) both; }
+@keyframes lane-check { 0%,26%,55%,100% {opacity:.75} 14%,41% {opacity:.2} }
+.flying-piece {
+  position:absolute; left:0; top:0; z-index:5; pointer-events:none;
+  offset-rotate:0deg; offset-anchor:center; font:700 21px var(--emoji-font);
+  filter:drop-shadow(0 1px 2px #fff); color:#8d5304;
+  animation:carry calc(var(--duration)*var(--travel)) linear calc(var(--duration)*var(--start)) both;
+}
+.flying-piece.zan-icon { width:15px;height:15px;border:1px solid #fff9d2; }
+@keyframes carry {
+  0% {offset-distance:0%;opacity:0} 8%,92% {opacity:1} 100% {offset-distance:100%;opacity:0}
+}
+.seat-effect { position:absolute; inset:-7px; pointer-events:none; border-radius:50%; }
+.resource-ring { border:3px solid #37955b; box-shadow:0 0 7px #54bb7366; }
+.charge-ring { border:3px dashed #af6800; }
+.hope-halo { inset:-12px; border:4px solid white; box-shadow:0 0 9px #7395bc, inset 0 0 6px #95b1cd; }
+.hope-halo.faded { opacity:.42; }
+.bomb-shell {
+  border:6px solid #171b22; box-shadow:inset 2px 3px 2px #fff8,0 2px 4px #15191c44;
+  background:radial-gradient(ellipse at 26% 15%,#fff9,transparent 24%),linear-gradient(145deg,#04070b33,#000a);
+}
+.bomb-shell::before {
+  content:""; position:absolute; left:50%; top:-13px; width:14px; height:10px;
+  transform:translateX(-50%); background:linear-gradient(90deg,#090a0b,#414449,#080809);border-radius:2px;
+}
+.bomb-shell::after {content:"";position:absolute;left:50%;top:-22px;width:12px;height:10px;border:3px solid #16181c;border-bottom:0;border-radius:8px 8px 0 0;}
+.bomb-shell.receiving { animation:show-bomb var(--duration) both; animation-delay:calc(var(--duration)*var(--arrive)); }
+.bomb-shell.departing { animation:hide-bomb calc(var(--duration)*.12) both; }
+.bomb-shell.igniting { animation:hide-bomb calc(var(--duration)*.32) both; }
+@keyframes show-bomb { from {opacity:0} 6%,100% {opacity:1} }
+@keyframes hide-bomb { 0%,72% {opacity:1} 100% {opacity:0} }
+.blast-ring,.receive-ring {border:6px solid #ea7829;animation:blast var(--duration) both;}
+.receive-ring {border-color:#21a693;animation-delay:calc(var(--duration)*.31);}
+@keyframes blast {0%,18% {opacity:0;scale:.75} 25% {opacity:1} 58%,100% {opacity:0;scale:1.75}}
+.fist-overload .fist-used,.new-bag .temporary-badge,.backlash-seat .circle-avatar { animation:reward var(--duration) both; }
+@keyframes reward {0%,34%,95% {scale:1} 53%,69% {scale:1.28;box-shadow:0 0 14px #ffab18;background-color:#fff0bc}}
+.late-note .motion-callout {animation:effect-in var(--duration) calc(var(--duration)*.29) both;}
+.route.clash .route-line {animation:collide var(--duration) linear both;}
+.route.clash .line-shadow,.route.clash .route-pulse,.route.clash.lose .route-tip {display:none}
+.route.clash.lose .route-line {animation-name:swallowed}
+@keyframes collide {0% {stroke-dashoffset:100} 22%,36% {stroke-dashoffset:50} 55%,100% {stroke-dashoffset:0}}
+@keyframes swallowed {0% {stroke-dashoffset:100} 22%,36% {stroke-dashoffset:50} 55%,100% {stroke-dashoffset:100}}
+.settling .circle-board .route.clash.win :is(.route-tip,.route-label),
+.settling .circle-board .route.rerouted :is(.route-tip,.route-label) {animation:after-turn var(--duration) both}
+@keyframes after-turn {0%,44% {opacity:0} 55%,100% {opacity:1}}
+.route.rerouted .route-line,.route.rerouted .route-pulse,.route.backlash .route-line {animation-duration:calc(var(--duration)*.55);animation-timing-function:linear;}
+.route.rerouted .line-shadow {opacity:0}
+.circle-board.still .flying-piece {offset-distance:50%}
+@media(max-width:700px) {
+  .siphon .rim {stroke-width:9}
+  .siphon .channel {stroke-width:5}
+  .flying-piece {font-size:16px}
+}
+.turn-value { font:800 17px var(--sans); fill:currentColor; text-anchor:middle; paint-order:stroke; stroke:var(--card);stroke-width:5px; }
+.backlash-seat .circle-avatar { animation-name:backlash-glow; }
+@keyframes backlash-glow {45%,65% {box-shadow:0 0 0 5px #a965f4,0 0 20px #704698}}
+.fist-overload .fist-used { animation:overload calc(var(--duration)*.26) both; }
+@keyframes overload { 25%,70% {scale:1.28;box-shadow:0 0 12px #ef4221;background-color:#ffdeae;} }
+.settling .fist-overload .fist-badge {z-index:4;}
+.settling .backlash-seat .motion-callout {background:#59247e;color:white}
+.settling .circle-board .route.backlash .route-tip {animation:after-turn var(--duration) both}
+.circle-board.still :is(.bomb-shell.departing,.blast-ring,.receive-ring,.clash.lose) {display:none}
+.after-return .motion-callout { animation-delay:calc(var(--duration)*.58); }
+.after-split .motion-callout { animation-delay:calc(var(--duration)*.52); }
+.split-lane {animation:after-turn var(--duration) both}
+
+.planning .action-grid .is-selected {outline:2px solid var(--teal);outline-offset:-2px;}
+.choice-panel button.unavailable-cursor:disabled {
+  outline:2px dashed var(--ink);outline-offset:-3px;opacity:.74;filter:grayscale(1);
+}
+.choice-panel button.play-key.unavailable-cursor::after {content:"×";}
+.planning .choice-hint {color:var(--ink-soft);}
+.planning .target-list {flex-wrap:wrap;}
+
+.watching .confirm-bar {display:none}
+.watching .action-grid {display:block;opacity:1!important;filter:none!important}
+.watch-card {display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 6px;text-align:center}
+.watch-rank {font:700 28px var(--serif);color:var(--ink)}
+.watch-count,.watch-close {font:500 13px var(--sans);color:var(--ink-soft)}
+.watch-actions,.watch-close {display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.watch-actions {margin-top:6px;gap:18px}
+.watch-close input {accent-color:var(--teal);width:17px;height:17px}
+
+.settling .circle-board:not(.declaring) .route.mutual { opacity: 1; }
+.settling .circle-board:not(.declaring) .route.mutual .route-line { animation: meet-line var(--duration) linear both; }
+.settling .circle-board:not(.declaring) .route.mutual .route-tip { animation: meet-tip var(--duration) both; }
+.settling .circle-board:not(.declaring) .route.mutual .route-label { animation: meet-label var(--duration) both; }
+@keyframes meet-line {
+  0% { stroke-dashoffset:100; } 22%,42% { stroke-dashoffset:0; opacity:1; }
+  51%,100% { stroke-dashoffset:0; opacity:0; }
+}
+@keyframes meet-tip { 0%,42% {opacity:1} 51%,100% {opacity:0} }
+@keyframes meet-label { 0%,36% {opacity:0} 42%,100% {opacity:1} }
+.circle-board.still .route.mutual :is(.route-line,.route-tip) { display:none; }
+
+.round-strip:not(.motion-complete) .final-control { display:none; }
+.round-strip:has(.final-control:not([hidden])) { flex-wrap:wrap; }
+
+
+/* 来袭在 32% 到达，闪光后才发出返程。 */
+.route.return .line-shadow { display:none; }
+.settling .route.return :is(.route-line,.route-pulse) {
+  animation-delay:calc(var(--duration)*.38);
+  animation-duration:calc(var(--duration)*.15);
+  filter:drop-shadow(0 0 4px currentColor);
+}
+.settling .circle-board:not(.declaring) .route.return :is(.route-tip,.route-label) {
+  animation:after-turn var(--duration) both;
+}
+.impact-fx {
+  pointer-events:none;
+  animation:var(--effect) calc(var(--duration)*var(--length)) ease-in-out calc(var(--duration)*var(--start)) both;
+}
+.guard-flare {
+  --effect:guard-flash; color:var(--group-color); border:4px solid white;
+  box-shadow:0 0 0 2px currentColor,0 0 19px 6px currentColor,inset 0 0 14px currentColor;
+}
+.guard-flare.mirror { outline:3px double currentColor; outline-offset:6px; }
+@keyframes guard-flash {
+  0% { opacity:0; scale:.96 }
+  18%,32% { opacity:1; scale:1.04 }
+  100% { opacity:0; scale:1.28 }
+}
+.fist-ring { border:3px solid #c88212; box-shadow:0 0 7px #efae47; }
+.ring-fragments { --effect:break-ring; color:var(--group-color); }
+.ring-fragments.green { color:#37955b; }
+.ring-fragments.gold { color:#c88212; }
+.ring-fragments i {
+  position:absolute; inset:0; border-radius:50%; border:4px solid currentColor;
+  clip-path:polygon(38% 0,62% 0,50% 50%);
+  animation:scatter calc(var(--duration)*var(--length)) ease-out calc(var(--duration)*var(--start)) both;
+}
+.ring-fragments i:nth-child(odd) { --reach:-24%; }
+@keyframes break-ring { 0% {opacity:1} 12% {filter:brightness(1.65)} 46% {opacity:1; filter:none} 100% {opacity:0} }
+@keyframes scatter {
+  from {transform:rotate(var(--turn))}
+  to {transform:rotate(var(--turn)) translateY(var(--reach,-40%)) rotate(14deg)}
+}
+.rebuild { --effect:restore-ring; }
+.intake { --effect:take-ring; }
+.rebuild.intake { --effect:restore-and-take; }
+@keyframes restore-ring {
+  0% {opacity:0; scale:1.45; clip-path:inset(48% 0)}
+  45%,100% {opacity:1; scale:1; clip-path:inset(0)}
+}
+@keyframes take-ring {
+  0% {scale:1}
+  42% {scale:1.25; filter:brightness(1.35); opacity:1}
+  100% {scale:.08; opacity:0}
+}
+@keyframes restore-and-take {
+  0% {scale:1.48; opacity:0}
+  30% {scale:1; opacity:1}
+  56% {scale:1.24; filter:brightness(1.35); opacity:1}
+  100% {scale:.08; opacity:0}
+}

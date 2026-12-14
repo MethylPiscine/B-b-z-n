@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const Engine = require("../js/engine.js");
 const AI = require("../js/ai.js");
 const Weighted = require("../js/ai/weighted.js");
-const CFR = require("../js/ai/cfr.js");
+
 
 function makeGame(players) {
   return Engine.createGame({
@@ -47,14 +47,4 @@ test("纯权重随机：覆盖全部合法技能，出招合法", function () {
   assert.ok(seen.has("haixiao"), "应采样到海啸");
   assert.ok(seen.has("closure") || seen.has("barrier"), "应覆盖新防御技能");
   AI.setLevel("hard");
-});
-
-test("CFR：候选集包含核弹等全部合法技能", function () {
-  const s = makeGame([{ zan: 10 }, { zan: 10 }, { zan: 10 }]);
-  const st = CFR.strategy(s, "p1", { iterations: 200 });
-  const types = st.actions.map(function (a) { return a.opt.type; });
-  assert.ok(types.indexOf("nuke") >= 0, "CFR 候选应包含核弹");
-  assert.ok(types.indexOf("haixiao") >= 0, "CFR 候选应包含海啸");
-  const sum = st.probs.reduce(function (a, b) { return a + b; }, 0);
-  assert.ok(Math.abs(sum - 1) < 1e-6);
 });

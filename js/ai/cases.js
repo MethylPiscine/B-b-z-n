@@ -5,7 +5,7 @@
  * 案例数据仍可用于评估/训练，但不再直接决定出招。
  *
  * 案例积累（离线）：
- *   tools/collect-cases.js 自对弈 + 高预算教师标注 → cases/cases.json
+ *   tools/for_ai/collect-cases.js 自对弈 + 高预算教师标注 → cases/cases.json
  *   Node 端启动时会自动载入 cases/cases.json（有才载）。
  *
  * 用法：

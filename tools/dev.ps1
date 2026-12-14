@@ -1,4 +1,4 @@
-﻿param(
+param(
   [switch]$NoRestart,
   [switch]$NoTests,
   [switch]$Log,
@@ -38,13 +38,11 @@ if (-not $NoTests) {
     test/ai.test.js `
     test/advanced.test.js `
     test/multiplayer.test.js `
-    test/mcts.test.js `
-    test/personality.test.js `
-    test/personality-advanced.test.js `
     test/rooms.test.js `
     test/rule-update.test.js `
     test/weighted.test.js `
     test/table.test.js `
+    test/game-files.test.js `
     test/ui-dom.test.js
   if ($LASTEXITCODE -ne 0) {
     throw "tests failed"

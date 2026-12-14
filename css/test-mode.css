@@ -1,0 +1,241 @@
+/* 测试大厅和局面编辑共用游戏的纸张、墨色、座位配色。 */
+.lab { margin: 10px auto 32px; max-width: 1160px; color:var(--ink); }
+.lab-bar,.lab-tools,.lab-launch,.lab h2,#labSeats,.lab-targets {
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+}
+.lab h1,.lab h2,.lab h3,.lab p {margin:0;}
+.lab h1 {font: bold 22px var(--serif);}
+.lab h2 {font-size:19px; justify-content:space-between;}
+.lab h3 {font-size:14px; margin:16px 0 9px; border-top:1px solid var(--line); padding-top:13px;}
+.lab-bar,.lab-launch,.lab-panel,.lab-cases button,#labLobby>h2,#labRecent h2 {
+  background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px;
+}
+.lab-bar {padding:10px 14px; margin-bottom:12px;}
+.lab-tools {margin-left:auto;}
+.lab button:not(.primary-btn):not(.ghost-btn) {
+  background:var(--card); border:1px solid var(--line-strong); border-radius:10px; color:var(--ink);
+  font-weight:650; padding:8px 12px; font-size:13px;
+}
+.lab button:not(:disabled):hover {border-color:var(--teal);box-shadow:var(--shadow-sm);}
+.lab button:disabled {opacity:.44;cursor:not-allowed;}
+.lab button[aria-pressed=true]:not(.primary-btn) {background:var(--teal-soft);border-color:var(--teal);color:#18554d;}
+.lab-launch {padding:24px;background:linear-gradient(115deg,var(--teal-soft),var(--card) 75%);}
+.lab-launch div {margin-right:auto;}
+.lab-launch p {font-size:14px;margin-top:8px;color:var(--ink-soft);}
+#labLobby>h2,#labRecent h2 {background:var(--card);width:max-content;margin:24px 0 10px;font-size:16px;padding:7px 14px;}
+.lab-cases,.lab-layout,.lab-fields {display:grid;gap:12px;}
+.lab-cases {grid-template-columns:repeat(3,minmax(0,1fr));}
+.lab .lab-cases button:not(.primary-btn) {display:grid;align-content:start;gap:9px;text-align:left;padding:18px;min-height:148px;border-radius:16px;}
+.lab-cases strong {font-size:18px;font-family:var(--serif);}
+.lab-cases small {color:#22685f;font-size:12px;}
+.lab-cases span {color:var(--ink-soft);font-size:13px;font-weight:400;line-height:1.65;}
+.lab-cases button,#labNotice,#labStatus {overflow-wrap:anywhere;}
+.lab-layout {grid-template-columns:minmax(0,1.3fr) minmax(360px,1fr);align-items:start;}
+.lab-fields {grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+.lab-fields label {display:grid;gap:5px;align-content:end;font-size:12px;font-weight:600;color:var(--ink-soft);min-width:0;}
+.lab-fields input,.lab-fields select,.lab-fields textarea {
+  width:100%;min-width:0; padding:7px; height:36px; background:var(--card);color:var(--ink);
+  border:1px solid var(--line-strong); border-radius:8px;font-size:14px; font-family:inherit;
+}
+.lab-fields input:disabled,.lab-fields select:disabled {background:var(--paper);opacity:.72;}
+.lab-fields label.lab-toggle {display:flex;align-items:center;justify-content:space-between;align-self:end;padding:8px 0;gap:4px;}
+.lab-fields input[type=checkbox] {width:18px;height:18px;accent-color:var(--teal);}
+.lab-fields .wide,.lab-fields small {grid-column:span 2;}
+.lab-fields small {align-self:center;font-size:12px;color:var(--ink-soft);}
+#labMember h2 {margin-bottom:12px;}
+#labMember .lab-fields {grid-template-columns:repeat(3,minmax(0,1fr));}
+#labMember .lab-fields:last-child {grid-template-columns:repeat(2,minmax(0,1fr));}
+#labMember .lab-fields button {align-self:end;}
+.lab-targets {grid-column:1/-1;font-size:12px;gap:6px;}
+.lab-targets button {max-width:100%;overflow-wrap:anywhere;}
+#labStatus {font-size:13px;flex:1;color:#22685f;}
+#labNotice,.lab .bad,#labSeats button.bad {color:#982f27;background:#ffe7de;border-radius:10px;padding:8px;}
+#labNotice {margin-bottom:10px;}
+.lab-foot {font-size:12px;background:var(--card);padding:10px;border-radius:10px;text-align:center;}
+.lab .lab-foot {margin-top:12px;}
+#labBoard {margin-top:12px;min-height:365px;}
+#labBoard[data-seats="2"] {min-height:235px;}
+#labBoard:is([data-seats="6"],[data-seats="7"],[data-seats="8"]) {min-height:470px;}
+#labBoard .circle-node {width:112px;}
+#labBoard .circle-name {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+#labBoard .circle-node.is-turn .circle-avatar {outline:3px solid var(--teal);outline-offset:4px;}
+#labSeats {justify-content:center;gap:5px;margin:10px auto;}
+@media(max-width:920px){
+  .lab-layout {grid-template-columns:minmax(0,1fr);}
+  .lab-cases {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:600px){
+  .lab h1 {font-size:18px;}
+  .lab-bar,.lab-launch,.lab-panel {padding:11px;}
+  .lab-tools {margin:0;gap:6px;}
+  .lab-tools button {padding:7px 10px;font-size:13px;}
+  .lab-cases {grid-template-columns:minmax(0,1fr);}
+  .lab .lab-cases button:not(.primary-btn) {min-height:0;}
+  .lab-fields {gap:8px;}
+  .lab-fields input,.lab-fields select {padding:4px;font-size:13px;}
+  #labBoard .circle-node {width:74px;}
+  #labBoard .circle-avatar {width:42px;height:42px;}
+  #labBoard .circle-node-hp {right:-3px;top:-13px;}
+  #labBoard .circle-status,#labBoard .center-mode {display:none;}
+  #labBoard .center-round {font-size:14px;}
+  #labBoard {min-height:300px;}
+  #labBoard[data-seats="2"] {min-height:164px;}
+  #labBoard:is([data-seats="6"],[data-seats="7"],[data-seats="8"]) {min-height:395px;}
+  #labStatus {flex-basis:100%;}
+}
+
+.lab-fields textarea {resize:vertical;min-height:52px;line-height:1.4;}
+#labGlobal .lab-fields label:first-child {align-content:start;}
+#labGlobal .lab-fields label:first-child input {height:52px;}
+#labBoard .circle-node-hp .hex-hp-value {font-size:22px;fill:white;stroke:var(--ink);stroke-width:2px;paint-order:stroke;}
+#labBoard .circle-node-hp .hex-hp {width:40px;height:40px;}
+#labBoard .circle-node .circle-name {max-width:100%;}
+@media(max-width:600px) {
+  #labBoard .circle-node-hp .hex-hp {width:30px;height:30px;}
+  #labGlobal .lab-fields {grid-template-columns:repeat(2,minmax(0,1fr));}
+  #labGlobal .lab-fields label:first-child input {height:36px;}
+  #labGlobal .lab-fields label:nth-child(2) {grid-column:1/-1;}
+}
+
+#labProblems {margin-top:12px;font-size:13px;line-height:1.6;}
+#labBoard .fist-none,#labBoard .temporary-badge:empty {visibility:hidden;}
+#labBoard .circle-center .center-round {display:block;color:var(--ink);}
+.lab-targets span {overflow-wrap:anywhere;}
+
+
+/* 测试对局保留原有圆桌、技能区和结算条。 */
+#testControls {
+  background:var(--card); color:var(--ink); border:1px solid var(--line);
+  border-radius:16px; padding:10px 14px; margin-bottom:10px; box-shadow:var(--shadow-sm);
+}
+.test-row {display:flex; align-items:center; gap:7px; flex-wrap:wrap;}
+.test-row + .test-row {margin-top:8px;}
+#testTitle,#testStatus {margin-right:auto; overflow-wrap:anywhere;}
+#testStatus {font-size:13px;color:var(--ink-soft);}
+#testStatus.bad {color:var(--red-dark);}
+#testControls button {
+  line-height:1.35;font-weight:650;font-size:13px;border-radius:10px;
+  padding:7px 12px;min-height:34px;overflow-wrap:anywhere;
+}
+#testControls button:not(.primary-btn) {
+  background:var(--paper);border:1px solid var(--line);color:var(--ink);
+}
+#testControls button:disabled {opacity:.48;cursor:not-allowed;}
+#testControls button:not(:disabled):hover {border-color:var(--teal);}
+#testSeats button {flex:1 1 auto;}
+#testSeats button.undecided {color:var(--red-dark);}
+#testSeats button[aria-pressed=true] {background:var(--teal-soft);border-color:var(--teal);color:#174f48;}
+#gameScreen.test-playing .game-stage-title {top:0;}
+#gameScreen.test-playing .circle-name {max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+#gameScreen.test-playing .panel-tag {max-width:46%;white-space:normal;}
+#gameScreen.test-playing .circle-node-hp .hex-hp-value {font-size:21px;fill:white;stroke:var(--ink);stroke-width:2px;paint-order:stroke;}
+@media (min-width:1080px) {
+  html[data-device=desktop] #gameScreen.test-playing {
+    display:grid;grid-template-columns:minmax(0, 44fr) minmax(0,56fr);
+    grid-template-areas:"tools tools" "heading heading" "arena table" "playback table";
+    align-items:start;gap:7px 12px;
+  }
+  .test-playing #testControls {grid-area:tools;margin-bottom:0;}
+  .test-playing .game-stage-head {grid-area:heading;margin:0;}
+  .test-playing #arena {grid-area:arena;min-height:420px;}
+  .test-playing #arena[data-seats="2"] {min-height:300px;}
+  .test-playing #arena:is([data-seats="6"],[data-seats="7"],[data-seats="8"]) {min-height:502px;}
+  .test-playing #arena .circle-node {width:114px;}
+  .test-playing #arena .circle-center {width:180px;}
+  .test-playing #revealBar {grid-area:playback;flex-wrap:wrap;}
+  html[data-device=desktop] #gameScreen.test-playing .table {
+    grid-area:table;grid-template-columns:minmax(0,1fr);gap:10px;margin:0;
+  }
+  .test-playing .choice-panel {order:-1;}
+  .test-playing .action-grid {max-height:clamp(185px,33vh,390px);overflow:auto;}
+  .test-playing .log-list {max-height:125px;}
+  .test-playing .panel-head,.test-playing .confirm-bar {padding:9px 12px;}
+}
+@media(max-width:700px) {
+  #testControls {padding:8px;}
+  #testControls button {font-size:12px;padding:6px 7px;}
+  #testTitle,#testStatus {font-size:12px;}
+  #testSeats {flex-wrap:nowrap;overflow-x:auto;}
+  #testSeats button {white-space:nowrap;}
+  .test-row {gap:4px;}
+  .test-playing #arena .circle-node {width:80px;}
+}
+
+.test-playing #arena .fist-none,.test-playing #arena .temporary-badge:empty {visibility:hidden;}
+@media(max-width:700px) {
+  #testControls {padding:5px 7px;margin:0 0 4px;}
+  #testControls .test-row + .test-row {margin-top:4px;}
+  #testControls button {padding:4px 6px;min-height:30px;}
+  #testControls .test-row:first-child button {flex:1 1 auto;}
+  #testControls:has(#testSeats:not([hidden])) #testTitle {display:none;}
+  #testSeats {scrollbar-width:thin;}
+  #testStatus {flex:1;line-height:1.25;}
+  #gameScreen.test-playing #choicePanel:has(.touch-pad) {
+    --pad-height:clamp(39px,4.82dvh,49px);--pad-gap:4px;
+  }
+  #gameScreen.test-playing .touch-caption {height:28px;}
+  #gameScreen.test-playing .touch-key {gap:1px;}
+}
+
+
+/* 大厅的选择框独立于打开局面的按钮，触屏勾选时不会进入编辑器。 */
+#labRecent .lab-recent-head {
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  background:var(--card);padding:8px 12px;border-radius:14px;margin:22px 0 10px;
+}
+#labRecent .lab-recent-head h2 {margin:0 auto 0 0;border:0;padding:0;}
+.lab-recent-head label {display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;}
+#labRecent input {width:20px;height:20px;accent-color:var(--teal);cursor:pointer;margin:0;}
+#labDelete {color:var(--red-dark);}
+.recent-case {position:relative;min-width:0;}
+.recent-case .recent-pick {position:absolute;top:16px;right:14px;}
+.recent-case button {width:100%;height:100%;}
+.recent-case small {padding-right:24px;}
+.lab .recent-case:has(:checked) button:not(.primary-btn) {border-color:var(--teal);background:var(--teal-soft);}
+#aiDialog, #branchDialog {
+  width:min(570px,94vw);max-height:88dvh;margin:auto;overflow:auto;
+  background:var(--card);color:var(--ink);border:1px solid var(--line);
+  border-radius:20px;box-shadow:var(--shadow-lg);padding:20px;overflow-wrap:anywhere;
+}
+#aiDialog::backdrop, #branchDialog::backdrop {background:rgba(22,20,26,.56);}
+#branchTitle {font-size:21px;margin:0 auto 0 0;}
+#branchDialog h3 {margin:18px 0 0;font-size:16px;}
+#branchDialog p,#branchList small {font-size:13px;line-height:1.55;color:var(--ink-soft);margin:8px 0;}
+.branch-fields {display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));}
+.branch-fields label {font-size:13px;font-weight:600;}
+.branch-fields :is(input,select) {
+  width:100%;min-width:0;display:block;margin-top:6px;padding:9px;font-size:14px;
+  border-radius:9px;border:1px solid var(--line-strong);color:var(--ink);background:var(--card);
+}
+#branchSeedField {grid-column:1/-1;}
+#branchList .test-row {border-top:1px solid var(--line);padding:10px 0 4px;}
+#branchList .test-row>div {flex:1;min-width:94px;font-size:14px;}
+#branchList small {display:block;margin:3px 0;}
+#branchDialog button:disabled {opacity:.55;cursor:default;}
+@media(max-width:700px) {
+  #testControls .test-row:first-child button {padding-inline:4px;font-size:11px;}
+  #branchDialog {padding:14px;}
+  .branch-fields {grid-template-columns:1fr;}
+  #branchList .ghost-btn {padding:6px 10px;}
+}
+
+#aiTitle { margin:0 auto 0 0; font-size:20px; }
+#aiDialog p { font-size:13px; line-height:1.6; margin:10px 0; color:var(--ink-soft); }
+#aiDialog #aiSource { background:var(--teal-soft); border-radius:10px; padding:9px; color:var(--ink); }
+#aiRows { max-height:42dvh; overflow:auto; }
+#aiRows>div { display:grid; grid-template-columns:minmax(70px,1fr) minmax(20px,2fr) auto;
+  gap:10px; align-items:center; padding:7px 2px; border-bottom:1px solid var(--line); font-size:13px; }
+#aiRows progress { width:100%; height:10px; accent-color:var(--teal); }
+#aiRows b { min-width:68px; text-align:right; font-variant-numeric:tabular-nums; }
+#aiApply:disabled { opacity:.45; }
+
+.challenge-summary { padding:8px 12px; margin:8px 0; font-size:13px; line-height:1.6; background:var(--gold-soft); color:var(--ink); border-radius:10px; }
+
+#aiTemp { accent-color:var(--teal); }
+@media(max-width:700px) {
+  #testControls .test-row:first-child button { padding-inline:3px; font-size:11px; }
+  #testGoal { margin:4px 0; padding:3px 6px; font-size:12px; }
+  #gameScreen.test-playing:has(.touch-pad) #arena:is([data-seats="3"],[data-seats="4"],[data-seats="5"]) {
+    min-height:clamp(225px,31dvh,285px);
+  }
+}

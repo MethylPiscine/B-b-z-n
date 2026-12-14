@@ -5,15 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f1e7">
   <title>波波攒 · 同时出招的回合制对战</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20261214-effects">
+  <link rel="stylesheet" href="css/replay.css?v=20261214-t6">
+  <link rel="stylesheet" href="css/round-motion.css?v=20261214-effects">
+  <link rel="stylesheet" href="css/touch-picker.css">
+  <link rel="stylesheet" href="css/test-mode.css?v=20261214-t7">
 </head>
 <body>
   <div class="app">
     <header class="topbar">
       <button class="brand" id="homeBtn" type="button" aria-label="返回首页">
-        <span class="brand-mark">波</span>
+        <span class="brand-mark">👏</span>
         <span class="brand-text">波波攒</span>
-        <span class="brand-ver">MVP 0.3</span>
+        <span class="brand-ver">Ver 0.14</span>
       </button>
       <div class="top-actions">
         <button class="ghost-btn" type="button" data-open-settings>设置</button>
@@ -27,142 +31,122 @@
       <!-- ============================ 首页 ============================ -->
       <section class="screen start-screen" id="startScreen">
         <div class="hero">
-          <p class="kicker">多人回合制 · 同时出招 · 后倒下的人更赢</p>
+          <button class="kicker home-slogan" id="homeKicker" type="button" title="点击换一句" aria-live="polite" disabled>一起来玩波波攒吧！</button>
           <h1 class="hero-title">波波<span class="hero-accent">攒</span></h1>
-          <p class="hero-sub">
-            拍两下手，回到同一频率。<br>
-            每回合所有玩家同时秘密选择操作，再按速度依次结算。
-          </p>
-
           <div class="mode-grid" role="group" aria-label="选择对战模式">
-            <button class="mode-card" type="button" data-mode="ai">
-              <span class="mode-icon mode-icon-ai">你</span>
+            <button class="mode-card" type="button" data-mode="ai" aria-describedby="aiModeHint">
+              <span class="mode-icon mode-icon-ai" aria-hidden="true">🤖</span>
               <span class="mode-body">
-                <strong>人机对战</strong>
-                <small>和电脑一对一，先熟悉规则</small>
+                <strong>人机对战·双人模式</strong>
+                <small id="aiModeStatus">和电脑单挑</small>
               </span>
               <span class="mode-go">开始</span>
+              <span class="mode-hint" id="aiModeHint">或许...有助于熟悉规则？</span>
             </button>
 
-            <button class="mode-card" type="button" data-mode="hotseat">
-              <span class="mode-icon mode-icon-hot">双</span>
+            <button class="mode-card" type="button" id="testModeBtn" aria-describedby="testModeHint" aria-controls="testScreen">
+              <span class="mode-icon mode-icon-hot" aria-hidden="true">💻</span>
               <span class="mode-body">
-                <strong>双人同屏</strong>
-                <small>轮流秘密出招，再一起揭晓</small>
-              </span>
-              <span class="mode-go">开始</span>
-            </button>
-
-            <button class="mode-card" type="button" data-mode="ai3">
-              <span class="mode-icon mode-icon-multi">混</span>
-              <span class="mode-body">
-                <strong>人机混战·三人</strong>
-                <small>你 + 两个电脑，自由混战</small>
-              </span>
-              <span class="mode-go">开始</span>
-            </button>
-
-            <button class="mode-card" type="button" data-mode="hotseat3">
-              <span class="mode-icon mode-icon-multi">3</span>
-              <span class="mode-body">
-                <strong>三人同屏</strong>
-                <small>三名玩家轮流秘密出招</small>
-              </span>
-              <span class="mode-go">开始</span>
-            </button>
-
-            <button class="mode-card" type="button" data-mode="hotseat4">
-              <span class="mode-icon mode-icon-multi">4</span>
-              <span class="mode-body">
-                <strong>四人同屏</strong>
-                <small>四名玩家轮流秘密出招</small>
-              </span>
-              <span class="mode-go">开始</span>
-            </button>
-
-            <a class="mode-card" href="online.html" style="text-decoration:none;color:inherit">
-              <span class="mode-icon mode-icon-online">联</span>
-              <span class="mode-body">
-                <strong>联机房间</strong>
-                <small>房主配“机器 / 玩家”座位，房间号加入</small>
+                <strong>测试模式</strong>
+                <small>自主测试效果</small>
               </span>
               <span class="mode-go">进入</span>
+              <span class="mode-hint" id="testModeHint">确认一下规则吧</span>
+            </button>
+
+            <a class="mode-card mode-card-online" href="online.html" aria-describedby="onlineModeHint">
+              <span class="mode-icon mode-icon-online" aria-hidden="true">☁️</span>
+              <span class="mode-body">
+                <strong>联机模式</strong>
+                <small>哒哒哒哒哒<br>快来波波攒</small>
+              </span>
+              <span class="mode-go">进入</span>
+              <span class="mode-hint" id="onlineModeHint">是时候实战了！接招吧，口合！</span>
             </a>
           </div>
-
-          <div class="quick-rules">
-            <div class="quick-item">
-              <span class="quick-num">01</span>
-              <span><strong>6 点血，0 个攒</strong><small>攒是资源，也是被吸的目标</small></span>
-            </div>
-            <div class="quick-item">
-              <span class="quick-num">02</span>
-              <span><strong>同时出招</strong><small>出手顺序只影响结算，不影响输入</small></span>
-            </div>
-            <div class="quick-item">
-              <span class="quick-num">03</span>
-              <span><strong>速度决定先后</strong><small>声明 → 刀 → 拳风 → 出拳 → 吸 → 自爆 → 核弹 → 摄神 → 重锤 → 海啸 → 火球 → 枪／嘲讽 → 点 → 资源到账</small></span>
-            </div>
-          </div>
-
-          <div class="settings-card" id="settingsCard">
-            <div class="settings-title">对战设置</div>
-            <div class="setting-row"><label for="ruleset">对局规则</label> <select id="ruleset"><option value="standard">标准模式</option><option value="melee">肉搏模式</option></select></div>
-            <div class="setting-row">
-              <label for="cfrFile">双人 AI 策略表</label>
-              <input type="file" id="cfrFile" accept=".json,application/json">
-            </div>
-            <p id="cfrStatus" role="status">可选择本地 CFR JSON，仅用于本页双人人机对战。</p>
-            <div class="setting-row">
-              <label for="cfrTemperature">出招温度</label>
-              <input id="cfrTemperature" type="range" min="1" max="3" step="0.1" value="1" aria-describedby="cfrTempHint">
-              <output id="cfrTempValue" for="cfrTemperature">1.0</output>
-              <small id="cfrTempHint">1.0 按原表出招，温度越高，低概率招式越常见。</small>
-            </div>
-            <div class="settings-title">页面设置 · MVP 0.4</div>
-            <div class="setting-row" data-setting="layout">
-              <span>页面布局</span>
-              <button class="setting-option" type="button" data-value="classic">经典</button>
-              <button class="setting-option" type="button" data-value="circle">圆形（新版）</button>
-            </div>
-            <div class="setting-row" data-setting="seatPalette">
-              <span>玩家配色</span>
-              <button class="setting-option" type="button" data-value="beijing">北京地铁</button>
-              <button class="setting-option" type="button" data-value="tianjin">天津地铁</button>
-            </div>
-            <div class="setting-row" data-setting="zanMode">
-              <span>攒显示</span>
-              <button class="setting-option" type="button" data-value="count">图标 + 数字</button>
-              <button class="setting-option" type="button" data-value="pips">一颗颗</button>
-            </div>
-            <div class="setting-row" data-setting="hpMode">
-              <span>HP 显示</span>
-              <button class="setting-option" type="button" data-value="hex">六边形（新版）</button>
-              <button class="setting-option" type="button" data-value="count">图标 + 数字</button>
-              <button class="setting-option" type="button" data-value="pips">一颗颗</button>
-            </div>
-          </div>
-
-          <p class="start-note">
-            支持 2–4 人同屏混战与人机混战。高级攻击按“敌人数量”在群体 / 单体形式之间切换；第 25 回合完整结算后，存活玩家先比血量，再比攒数。两项相同则并列。
-          </p>
         </div>
       </section>
 
       <!-- ============================ 对战 ============================ -->
+      <section class="screen lab" id="testScreen" hidden aria-label="测试模式">
+        <input type="file" accept=".json,application/json" id="labFile" hidden>
+        <div class="lab-bar">
+          <button class="ghost-btn" id="labBack">返回首页</button>
+          <h1 id="labHeading">测试大厅</h1>
+          <div class="lab-tools">
+            <button class="ghost-btn" id="labImport">导入局面</button>
+            <button class="ghost-btn" id="labReplay">导入对局</button>
+            <button class="ghost-btn" id="labExport" hidden>导出局面</button>
+            <button class="primary-btn" id="labStart" hidden>开始对局</button>
+          </div>
+        </div>
+        <div id="labNotice" role="status" hidden></div>
+        <div id="labLobby">
+          <div class="lab-launch">
+            <div><h2>自定义局面</h2><p>安排 2～8 名成员，试验技能组合，或设计一道残局。</p></div>
+            <button class="ghost-btn" id="labResume" hidden>继续上次编辑</button>
+            <button class="primary-btn" id="labNew">新建局面 ＋</button>
+          </div>
+          <h2>官方局面</h2>
+          <div id="labOfficial" class="lab-cases"></div>
+          <div id="labRecent" hidden>
+            <div class="lab-recent-head">
+              <h2>最近使用</h2>
+              <label><input id="labSelectAll" type="checkbox"> 全选</label>
+              <button class="ghost-btn" id="labDelete" disabled>删除所选</button>
+            </div>
+            <div class="lab-cases"></div>
+          </div>
+        </div>
+        <div id="labEditor" hidden>
+          <div class="lab-bar lab-actions">
+            <button id="labUndo">撤销</button><button id="labRedo">重做</button>
+            <span id="labStatus" role="status"></span>
+          </div>
+          <div class="lab-layout">
+            <div>
+              <div class="lab-panel" id="labGlobal"></div>
+              <div id="labBoard"></div>
+              <div id="labSeats" aria-label="选择编辑席位"></div>
+            </div>
+            <div class="lab-panel" id="labMember"></div>
+          </div>
+          <p class="lab-foot">游玩视角只操控一席。管理员可逐席选招或按 / 交给 AI，准备好后统一结算。</p>
+        </div>
+      </section>
+
       <section class="screen game-screen" id="gameScreen" hidden>
-        <div class="round-strip">
-          <div class="round-label">
-            <span class="round-kicker">ROUND</span>
-            <span class="round-num" id="roundNum">1</span>
+        <section id="testControls" hidden aria-label="测试对局">
+          <div class="test-row">
+            <strong id="testTitle">测试模式</strong>
+            <button id="testView"></button>
+            <button id="testInspect" hidden>AI 决策</button>
+            <button id="testEdit">修改局面</button>
+            <button id="testExport">导出局面</button>
+            <button id="testHistory">回退与分支</button>
+            <button id="testReturn">返回大厅</button>
           </div>
-          <div class="speed-strip" aria-label="本回合速度顺序">
-            <span>防御</span><i></i><span>刀</span><i></i><span>吸</span><i></i><span>自爆</span><i></i><span>核弹</span><i></i><span>摄神</span><i></i><span>重锤</span><i></i><span>海啸</span><i></i><span>火球</span><i></i><span>枪</span><i></i><span>点</span><i></i><span>攒</span>
+          <div id="testGoal" class="challenge-summary" hidden></div>
+          <div id="testSeats" class="test-row" aria-label="操控座位"></div>
+          <div class="test-row">
+            <span id="testStatus" role="status"></span>
+            <button id="testAll">全员托管</button>
+            <button id="testAI">本席交给 AI ／</button>
+            <button id="testSettle" class="primary-btn">本回合结算</button>
           </div>
+        </section>
+        <div class="game-stage-head">
+          <h2 class="game-stage-title" id="roundNum">第 1 回合</h2>
           <div class="phase-pill" id="phasePill">选择操作</div>
         </div>
 
-        <div class="arena" id="arena"></div>
+        <div class="circle-board" id="arena"></div>
+        <div id="revealBar" class="round-strip" hidden>
+          <div class="motion-controls"></div>
+          <span class="round-slogan" id="revealSlogan" hidden></span>
+          <button id="finalLeave" class="ghost-btn final-control" hidden>离开</button>
+          <button class="primary-btn" id="revealContinueBtn" type="button">继续</button>
+        </div>
 
         <div class="table">
           <section class="panel log-panel">
@@ -208,79 +192,26 @@
     </div>
   </div>
 
-  <!-- ============================ 回合揭晓 ============================ -->
-  <div class="overlay" id="revealOverlay" hidden>
-    <div class="overlay-card reveal-card">
-      <div class="overlay-head">
-        <div>
-          <div class="overlay-kicker">本回合揭晓</div>
-          <h2 class="overlay-title" id="revealTitle">第 1 回合</h2>
-        </div>
-        <span class="phase-pill" id="revealPhase">同时出招</span>
-      </div>
-
-      <div class="reveal-relations" id="revealRelations" aria-live="polite"></div>
-
-      <div class="reveal-actions" id="revealActions"></div>
-
-      <div class="reveal-log" id="revealLog"></div>
-
-      <div class="overlay-foot">
-        <span class="overlay-note">后倒下的人更接近胜利。</span>
-        <button class="primary-btn" id="revealContinueBtn" type="button">继续</button>
-      </div>
-    </div>
-  </div>
-
   <!-- ============================ 对局结束 ============================ -->
   <div class="overlay" id="endOverlay" hidden>
     <div class="overlay-card end-card">
       <div class="overlay-kicker">对局结束</div>
-      <h2 class="overlay-title" id="endTitle">胜负已分</h2>
+      <h2 class="overlay-title" id="endTitle">胜负已分！</h2>
       <p class="overlay-text" id="endSub"></p>
+      <div id="endGoal" class="challenge-summary" hidden></div>
       <div class="ranking" id="endRanking"></div>
       <div class="overlay-foot">
-        <button class="ghost-btn ghost-btn-dark" id="endHomeBtn" type="button">返回首页</button>
+        <button class="ghost-btn" id="endHomeBtn" type="button">离开</button>
         <button class="ghost-btn" id="endReplayBtn" type="button">复盘</button>
         <button class="ghost-btn" id="endSaveBtn" type="button">保存对局</button>
+        <button class="ghost-btn" id="endBranches" hidden>回退与分支</button>
         <button class="primary-btn" id="endRestartBtn" type="button">再来一局</button>
       </div>
     </div>
   </div>
 
   <!-- 复盘 -->
-  <div id="replayOverlay" class="overlay" hidden>
-    <div class="overlay-card replay-card">
-      <div class="overlay-head">
-        <div>
-          <div class="overlay-kicker">REPLAY</div>
-          <h2 class="overlay-title" id="replayTitle">对局复盘</h2>
-        </div>
-        <button id="replayCloseBtn" class="ghost-btn" type="button">关闭</button>
-      </div>
-      <div id="replayBoard" class="replay-board"></div>
-      <div id="replayMeta" class="replay-meta"></div>
-      <div id="replayLog" class="replay-log"></div>
-      <div class="replay-controls">
-        <button id="replayPrevBtn" class="replay-btn" type="button" title="上一回合">⏮</button>
-        <button id="replayPlayBtn" class="primary-btn replay-play" type="button" title="播放/暂停">▶</button>
-        <button id="replayNextBtn" class="replay-btn" type="button" title="下一回合">⏭</button>
-        <input id="replaySlider" class="replay-slider" type="range" min="0" max="0" value="0">
-        <span id="replayProgress" class="replay-progress">0 / 0</span>
-        <select id="replaySpeed" class="replay-speed" title="播放速度">
-          <option value="2200">慢</option>
-          <option value="1400" selected>正常</option>
-          <option value="800">快</option>
-        </select>
-      </div>
-      <div class="replay-upload">
-        <label class="ghost-btn replay-upload-btn">上传 JSON
-          <input id="replayFile" type="file" accept=".json,application/json" hidden>
-        </label>
-        <span id="replayMsg" class="online-msg"></span>
-      </div>
-    </div>
-  </div>
+  <div id="replayOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="replayTitle" hidden></div>
   <!-- ============================ 规则 ============================ -->
   <div class="overlay" id="rulesOverlay" hidden>
     <div class="overlay-card rules-card">
@@ -294,151 +225,189 @@
 
       <div class="rules-body">
         <p class="rules-lead">
-          这是一款“同时出招、按速度结算”的回合制对战。每回合每人只能做一个操作；操作同时亮出，
-          但按速度从快到慢依次生效。当前版本已实装 0–6 攒的全部操作。
+          默认每人初始 6 点血、0 个攒。每回合同时选一招，按速度从快到慢结算。圆桌会逐人展示攻击意图，同速技能仍然一起发动。
         </p>
 
+        <p class="rules-note">结算时可预选下一招，可选范围随亮招更新。例如手上没有攒时出「攒」，下回合最多有 1 攒，可预选枪，不能预选火球。多人局可点选目标或按座位数字键。失效技能变灰，阵亡目标自动移除。点击「继续」或按 Enter 进入下一回合，核对技能与目标后再确认出招。方向键可移出灰色位置，Esc 取消预选。</p>
+
         <h3>已实装操作</h3>
-        <table class="rule-table">
-          <thead><tr><th>操作</th><th>消耗</th><th>效果</th></tr></thead>
-          <tbody>
-            <tr><td>攒</td><td>0</td><td>获得 1 个攒。</td></tr>
-            <tr><td>十攒</td><td>0</td><td>获得 10 个攒；下回合破绽。</td></tr>
-            <tr><td>无限攒</td><td>0</td><td>获得无限攒（技能不再花攒）；之后 3 回合破绽。</td></tr>
-            <tr><td>点</td><td>0</td><td>1 点伤害；被吸走时反噬吸的使用者 12 点。</td></tr>
-            <tr><td>刀</td><td>1</td><td>2 点伤害；速度最快。致命伤在当前刀轮结束时确认死亡并取消后续行动。</td></tr>
-            <tr><td>购拳</td><td>1</td><td>曾得拳者不可购买。若无人成功吸拳，仍存活的购买者得拳。</td></tr>
-            <tr><td>蓄力</td><td>0</td><td>持拳时蓄力，成功后下一回合可出拳。被吸时蓄力失效，拳保留。</td></tr>
-            <tr><td>出拳</td><td>0</td><td>消耗一拳，造成 18 点伤害。高防、遁地和结界可挡，双方互拳抵消。</td></tr>
-            <tr><td>嘲讽</td><td>2</td><td>标准模式精神攻击。普通命中 6 点，与枪互攻时挡下该枪，枪手受 2 点伤害。</td></tr>
-            <tr><td>枪</td><td>1</td><td>6 点伤害；3 人以上可花 2 攒打两个目标。</td></tr>
-            <tr><td>火球</td><td>2</td><td>12 点伤害。</td></tr>
-            <tr><td>海啸</td><td>3</td><td>敌人≥2：全体各 6 点；仅剩 1 名敌人：单体 12 点。只有攒类能完全抵御。</td></tr>
-            <tr><td>重锤</td><td>4</td><td>敌人≥2：全体各 15 点；仅剩 1 名敌人：单体 21 点。高防、遁地可完全抵御。</td></tr>
-            <tr><td>摄神</td><td>5</td><td>敌人≥2：全体各 18 点；仅剩 1 名敌人：单体 24 点。并赋予后置 1 回合破绽；目标有无限攒时改为清除之。希望人没事可替全场抵御。</td></tr>
-            <tr><td>核弹</td><td>6</td><td>敌人≥2：全体各 27 点；仅剩 1 名敌人：单体 36 点。遁地可完全抵御。</td></tr>
-            <tr><td>防御</td><td>0</td><td>完全抵御点、枪、火球。</td></tr>
-            <tr><td>反弹</td><td>1</td><td>挡点；完全反弹枪；火球自己受 3、对方受 9。</td></tr>
-            <tr><td>遁地</td><td>2</td><td>完全抵御点、枪、火球、重锤、核弹。</td></tr>
-            <tr><td>高防</td><td>1</td><td>完全抵御重锤。</td></tr>
-            <tr><td>波</td><td>0</td><td>完全抵御刀。</td></tr>
-            <tr><td>希望人没事</td><td>1</td><td>完全抵御摄神；场上只要有一人使用，即可替全场抵御。</td></tr>
-            <tr><td>吸</td><td>0</td><td>吸取目标的攒类 / 点 / 枪 / 火球 / 自爆，或把打向目标的攻击改到自己身上。</td></tr>
-            <tr><td>自爆</td><td>0</td><td>自己无限伤害；相邻玩家各 3 点。双人局只打对手 3 点。</td></tr>
-            <tr><td>无行动</td><td>0</td><td>跳过。</td></tr>
-          </tbody>
+        <table class="rule-table installed-skills">
+          <thead><tr><th>操作</th><th>消耗</th><th>效果</th><th>备注</th></tr></thead>
+          <tbody id="installedSkills"></tbody>
         </table>
 
         <h3>速度顺序</h3>
         <div class="speed-diagram">
-          <span>防御 / 自爆 / 蓄力 / 出拳声明</span><b>→</b>
-          <span>刀</span><b>→</b>
-          <span>拳风</span><b>→</b>
-          <span>出拳</span><b>→</b>
-          <span>吸（自爆）</span><b>→</b>
-          <span>吸（改道）</span><b>→</b>
-          <span>自爆</span><b>→</b>
-          <span>核弹</span><b>→</b>
-          <span>摄神 / 重锤</span><b>→</b>
-          <span>海啸 / 火球</span><b>→</b>
-          <span>枪 / 嘲讽</span><b>→</b>
-          <span>点</span><b>→</b>
-          <span>购拳分配 / 吸（攒）</span><b>→</b>
-          <span>攒</span>
+          <span>0 · 声明与扣费</span><b>→</b>
+          <span>1 · 刀</span><b>→</b>
+          <span>2 · 吸（传递自爆）</span><b>→</b>
+          <span>3 · 自爆</span><b>→</b>
+          <span>4 · 拳风</span><b>→</b>
+          <span>5 · 出拳</span><b>→</b>
+          <span>6 · 核弹</span><b>→</b>
+          <span>7 · 摄神 / 重锤</span><b>→</b>
+          <span>8 · 吸（夺取与改道）</span><b>→</b>
+          <span>9 · 海啸 / 火球</span><b>→</b>
+          <span>10 · 枪 / 嘲讽</span><b>→</b>
+          <span>11 · 点</span><b>→</b>
+          <span>12 · 先分拳，再吸攒</span><b>→</b>
+          <span>13 · 攒</span>
         </div>
-        <p class="rules-note">
-          同一速度的操作同时生效，然后再做死亡判定。已经死亡的人，在后续生效轮中的操作会被沉默。
-        </p>
-
+        <p class="rules-note">同速先算完所有路径、抵挡和反弹，再合计扣血。倒下的玩家无法继续行动。声明时已扣的攒、出拳消耗的一拳、已使用的背包技能都不退还。</p>
+        <h3>沉默与破防</h3>
+        <ul class="rules-list">
+          <li>存活者本回合累计受到的实际伤害<strong>达到个人阈值（默认 6 点）</strong>，从下一速度轮起沉默。同速抵挡和反击仍然生效。</li>
+          <li>沉默会解除防御姿态和攒类抵挡，取消未发动的招数与后续资源获取。封闭不再挡伤或回攒。已经结算的效果保留。沉默者仍可被命中，打向他的攻击仍可被其他人改道。</li>
+          <li>例如你有 30 点血，使用防御。同速的火球被挡住，海啸造成 6 点伤害。此时你还活着，但已经破防，下一档的枪会再打掉 6 点血。</li>
+          <li>回合结束时解除沉默，累计伤害清零。伤害引发的沉默本身不产生破绽。</li>
+          <li>摄神反噬是特例。速度 7 仍有至少一人的「希望人没事」有效时，所有摄神立即失效，使用者各自沉默并获得后置 1 回合破绽。多人保护也只触发一次。保护者若已全部倒下或破防，摄神照常发动。</li>
+        </ul>
         <h3>防御对照</h3>
-        <table class="rule-table defense-table">
-          <thead><tr><th>防御</th><th>点</th><th>刀</th><th>枪</th><th>火球</th><th>自爆</th></tr></thead>
+        <p class="rules-note">按对方的来招查找。肉搏模式下，表中可用的防御技能只有波、防御和高防。</p>
+        <table class="rule-table rule-lookup defense-table">
+          <thead><tr><th>来招</th><th>完全抵挡</th><th>使用反弹</th></tr></thead>
           <tbody>
-            <tr><td>防御</td><td>完全</td><td>—</td><td>完全</td><td>完全</td><td>—</td></tr>
-            <tr><td>反弹</td><td>完全</td><td>—</td><td>完全反弹</td><td>自己 3 / 对方 9</td><td>—</td></tr>
-            <tr><td>遁地</td><td>完全</td><td>—</td><td>完全</td><td>完全</td><td>—</td></tr>
-            <tr><td>波</td><td>—</td><td>完全</td><td>—</td><td>—</td><td>—</td></tr>
+            <tr><td>刀</td><td>波、结界</td><td>无效</td></tr>
+            <tr><td>出拳</td><td>高防、遁地、结界</td><td>无效</td></tr>
+            <tr><td>自爆</td><td>防御、遁地、结界</td><td>无效</td></tr>
+            <tr><td>核弹</td><td>遁地、结界</td><td>返还 9 点</td></tr>
+            <tr><td>摄神</td><td>封闭、结界、希望人没事（保护全场）</td><td>无效</td></tr>
+            <tr><td>重锤</td><td>高防、遁地、结界</td><td>返还 9 点</td></tr>
+            <tr><td>海啸</td><td>攒类、封闭、结界</td><td>无效</td></tr>
+            <tr><td>火球</td><td>防御、遁地、闪避、结界</td><td>返还 9 点</td></tr>
+            <tr><td>枪</td><td>防御、遁地、闪避、结界</td><td>返还 6 点</td></tr>
+            <tr><td>嘲讽</td><td>攒类、封闭、闪避、结界</td><td>无效</td></tr>
+            <tr><td>点</td><td>防御、遁地、闪避、结界</td><td>无效</td></tr>
           </tbody>
         </table>
+        <p class="rules-note">反弹只在首次成功反弹的速度轮生效。同速每次来招各返还至多 9 点，余伤由自己承受。该轮结束后反弹耗尽，后续不能再反弹，也不能被吸走。表中的自爆只指相邻玩家受到的伤害。攒类在声明后就能抵挡海啸和嘲讽，无需等到获得资源。</p>
 
-        <h4 class="rule-subhead">高级技能对照</h4>
-        <table class="rule-table defense-table">
-          <thead><tr><th>防御</th><th>海啸</th><th>重锤</th><th>摄神</th><th>核弹</th></tr></thead>
+        <h3>同速技能相遇</h3>
+        <p class="rules-note">先看「吸」改道后的实际目标。两人互相攻击才算互攻。同一速度内，先算完所有命中和反弹，再合计伤害、判定死亡。</p>
+        <table class="rule-table rule-lookup">
+          <thead><tr><th>相遇情形</th><th>双方如何结算</th></tr></thead>
           <tbody>
-            <tr><td>防御</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-            <tr><td>反弹</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-            <tr><td>遁地</td><td>—</td><td>完全</td><td>—</td><td>完全</td></tr>
-            <tr><td>高防</td><td>—</td><td>完全</td><td>—</td><td>—</td></tr>
-            <tr><td>希望人没事</td><td>—</td><td>—</td><td>全场完全</td><td>—</td></tr>
-            <tr><td>攒类</td><td>完全</td><td>—</td><td>—</td><td>—</td></tr>
+            <tr><td>互刀</td><td>双方各受 2 点伤害。</td></tr>
+            <tr><td>互相出拳</td><td>两拳抵消，双方都消耗一拳。</td></tr>
+            <tr><td>同招互攻</td><td>点、枪、火球、嘲讽各自与同名来招抵消。双枪逐发判断，另一发照常结算。</td></tr>
+            <tr><td>枪与嘲讽</td><td>互攻时部分抵消。枪手受 2 点伤害，嘲讽者不受这发枪的伤害。</td></tr>
+            <tr><td>火球与海啸</td><td>火球实际指向海啸使用者时部分抵消。海啸使用者不受该火球伤害，火球使用者只受这次海啸的 3 点伤害。</td></tr>
+            <tr><td>摄神与重锤</td><td>双方部分抵消。摄神者不受这次重锤的伤害，重锤使用者只受 4 点伤害。若摄神被「希望人没事」取消，重锤照常命中。</td></tr>
+            <tr><td>相同的全体攻击</td><td>核弹、摄神、重锤、海啸各自与同名来招抵消。使用同一招的人互不受伤，对其他人的攻击分别结算。</td></tr>
           </tbody>
         </table>
+        <p class="rules-note">多人同时打向同一人，各次攻击独立结算。例如甲、乙同时用核弹，丙用反弹。甲乙之间的核弹抵消，但各被丙反弹 9 点，丙承受两份 18 点伤害。</p>
 
-        <h3>吸的简化</h3>
+        <h3>「吸」如何结算</h3>
+        <p class="rules-note">以下以乙吸甲为例。每个吸取阶段都要重新检查甲乙是否存活。乙倒下或沉默时，后续吸取失效。甲倒下后不再提供技能或资源。若甲沉默但仍存活，乙仍可改道打向甲的攻击，不能夺取甲的技能或资源。已结算的效果保留。</p>
+        <h4 class="rule-subhead">自爆与拳风</h4>
         <ul class="rules-list">
-          <li>本版本处理“吸”的直接目标；A 吸 B、B 吸 C 的复杂染色链暂未展开。</li>
-          <li>吸自爆会沿传递链继续传递：A 自爆、B 吸 A、C 吸 B 时，A 的原自爆取消，B 和 C 都会自爆。</li>
-          <li>多个人吸同一个攒类：每人获得“总数 ÷ 人数，向上取整”。</li>
-          <li>多个人吸同一发枪 / 火球：每个人承受原伤害，不均分。</li>
-          <li>吸点会反噬 12 点；吸走攒类时，吸的人获得资源但不受破绽，破绽仍由原使用者承担（后置）。</li>
-          <li>海啸 / 重锤 / 摄神 / 核弹不能被“吸”吸走或改道。</li>
+          <li><strong>自爆：</strong>甲的自爆取消，改由乙自爆。若丙又吸乙，乙和丙都会自爆，每人只引爆一次。爆者自身受无限伤害，按自爆轮开始时的存活座位，向左右各波及最近一人，造成 3 点伤害。跳过此前阵亡的座位，两侧为同一人时只波及一次。同轮自爆一起结算。</li>
+          <li><strong>蓄力、出拳：</strong>自爆结算后，只有仍能行动的成员才能产生或吸到拳风。甲在拳风轮前被沉默，蓄力失败，保留一拳，不产生蓄力拳风。甲正常蓄力时，乙受 6 点拳风伤害，甲的蓄力中断但保留一拳。甲向别人出拳，或别人向甲出拳，乙每次都受 9 点拳风伤害。拳风先于出拳的抵挡与抵消，每个来源叠加，每名吸取者各受全额。出拳不改道。若出拳目标在拳风轮前已阵亡，吸该目标不受拳风。只要出拳者还能行动，吸出拳者仍受 9 点拳风，随后出拳落空。</li>
+        </ul>
+        <h4 class="rule-subhead">单体攻击与临时槽</h4>
+        <ul class="rules-list">
+          <li><strong>改道：</strong>摄神和重锤结算后，先检查仍有效的点、枪、火球、嘲讽。甲打出或原本打向甲的这些攻击，都会转向乙。双枪逐发判断。多人吸到同一发攻击时，每人各承受一份。吸到点，伤害变为 12 点。按改道后的路径判断互攻。若乙在攻击发动前倒下，已转给乙的攻击落空，不折回甲。</li>
+          <li><strong>抢走技能：</strong>若没有仍有效的上述攻击原本指定甲，乙可夺走甲的海啸或尚未生效的反弹，取消甲的这次技能。每位吸取者各得一份，存入临时槽并覆盖旧技能。本回合不发动，从下回合起可免费使用一次，占用使用时的出招机会。例如丙直接对乙开枪，乙即使刚吸到反弹，也会中枪。背包技能保留到使用或被覆盖，发动时仍可能被再次吸走。</li>
+          <li><strong>原技能保留：</strong>若仍有效的上述任一招原本指定甲，乙只能改道，拿不到甲的技能。例如甲反弹、乙吸甲、丙对甲开枪，枪转向乙。甲保留反弹，但不会替乙反弹这发枪。</li>
+        </ul>
+        <h4 class="rule-subhead">攒与购拳</h4>
+        <ul class="rules-list">
+          <li>速度 12 先分拳，再吸攒。只计算仍存活且未沉默的吸取者。甲若已倒下或沉默，不产生这次资源和相应破绽。</li>
+          <li>购拳时每名有效吸取者各得一拳。整局第二次获得一拳的人受无限伤害，即使第一拳已经用掉。无人有效或接拳者全部倒下时，甲获得一拳。只要有接拳者存活，甲就不得拳。</li>
+          <li>普通攒和十攒均分，每人向上取整。例如三人吸十攒，每人分到 4 个攒。无限攒每人各得一份。无人有效时，甲在速度 13 正常领取。被吸走的资源不再重复发放。</li>
+          <li>十攒和无限攒的后置破绽分别持续 1、3 回合。即使资源被吸走或攒已满，破绽仍由甲承担。</li>
         </ul>
 
-        <h3>破绽、刀与胜负</h3>
+        <h3>回合、破绽与胜负</h3>
         <ul class="rules-list">
-          <li>破绽期间只能自爆或无行动；后置破绽从下一回合开始生效，可叠加。</li>
-          <li>十攒 / 无限攒被吸走时，吸的人获得资源但不受破绽，破绽照常由原使用者承担。</li>
-          <li>刀造成致命伤后，刀轮结束即确认死亡，取消后续出拳、拳风、吸和自爆等行动，已扣资源不返还。</li>
-          <li>自己被自爆、被攻击、被反噬都可能倒下；同一速度倒下的玩家视为平局。</li>
-          <li>后倒下的人排名更高；最后只剩一人时，该玩家获胜。</li>
-        </ul>
-
-        <h3>群体 / 单体形式</h3>
-        <p class="rules-note">
-          海啸、重锤、摄神、核弹按“本回合开始时敌方存活数量”判定伤害形式：
-          敌人 ≥2 时为群体伤害（括号外数值，每人各受这么多点）；
-          只剩 1 名敌人时为单体伤害（括号内数值）。
-          双人局敌人恒为 1，因此永远走单体伤害。
-        </p>
-
-        <h3>多人模式补充</h3>
-        <ul class="rules-list">
-          <li>3 人以上时，自爆只影响左右相邻座位；双人局则只影响对手。</li>
-          <li>3 人以上时，枪可以消耗 2 个攒同时打两个目标。</li>
-          <li>海啸 / 重锤 / 摄神 / 核弹的“群体 / 单体”按本回合开始时你的存活敌人数自动切换。</li>
-          <li>标准模式最多持有 25 个攒，肉搏模式最多 6 个。第 25 回合结束后，存活玩家按血量、攒数依次决胜，两项相同则并列。</li>
-        </ul>
-
-        <h3>同速攻击抵消</h3>
-        <ul class="rules-list">
-          <li>双方互刀各受 2 点。双方互相出拳时，两拳抵消，双方都消耗一拳。</li>
-          <li>点对点、枪对枪、火球对火球、嘲讽对嘲讽，实际路径互攻时抵消。</li>
-          <li>多人局中，多发同速群体攻击对彼此不产生效果，但仍会命中其他在场玩家。</li>
-          <li>嘲讽与枪互攻时，枪手受到 2 点伤害；双枪逐发判断。</li>
-          <li>只有双方都使用攻击且同速互指时才抵消；一方防御、吸、攒或使用其他操作时不触发。</li>
+          <li><strong>回合开始：</strong>按存活敌人数确定海啸、重锤、摄神、核弹的伤害。敌人有两名及以上时用群体伤害，只有一名时用单体伤害。本回合中途有人倒下，伤害形式不变。</li>
+          <li><strong>出招限制：</strong>后置破绽从下一回合起生效，持续回合数可叠加。破绽期间只能自爆或无行动。出招时已扣除的资源不会因中途倒下而返还。</li>
+          <li><strong>攒数上限：</strong>一般模式最多持有 25 个攒，肉搏模式最多持有 6 个攒。</li>
+          <li>提前阵亡后可查看当前名次，继续观战或离开。联机房主可以预约本局结束后关闭房间，先离开也有效。房间关闭后，留在结算页的玩家仍可查看排名和下载复盘。</li>
+          <li><strong>名次：</strong>回合结束时只剩一人存活，该玩家获胜。倒下得越晚，名次越高。同一回合同一速度倒下的玩家并列。若无人存活，最后倒下的人排名第一。</li>
+          <li><strong>回合上限：</strong>第 25 回合结束后，若仍有多人存活，先比剩余血量，再比攒数，数值高者排在前面。两项都相同则并列。</li>
         </ul>
       </div>
     </div>
   </div>
 
-  <script src="js/engine.js"></script>
-  <script src="js/ai/personality.js"></script>
+  <section id="cfrSettings" class="settings-group" hidden>
+    <h3>策略表选择</h3>
+    <select id="ruleset" hidden aria-label="策略表模式"><option value="standard">标准模式</option><option value="melee">肉搏模式</option></select>
+    <p id="cfrVersion"></p>
+    <div class="setting-row" id="cfrProject" hidden>
+      <select id="cfrRelease" aria-label="项目策略表"></select>
+      <button type="button" class="ghost-btn" id="cfrUseRelease">使用并记住</button>
+    </div>
+    <div class="setting-row">
+      <button type="button" class="ghost-btn" id="cfrRemember" hidden>选择本地文件并记住</button>
+      <button type="button" class="ghost-btn" id="cfrOnce">仅本次使用</button>
+      <input type="file" id="cfrFile" accept=".json,application/json" hidden>
+    </div>
+    <div class="setting-row">
+      <button type="button" class="ghost-btn" id="cfrRetry" hidden>重新读取</button>
+      <button type="button" class="ghost-btn" id="cfrForget" hidden>忘记文件</button>
+    </div>
+    <p id="cfrStatus" role="status"></p>
+    <small id="cfrHelp">选择后立即生效。仅记住文件引用，不保存策略表副本。</small>
+            <div class="setting-row">
+              <label for="cfrTemperature">出招温度</label>
+              <input id="cfrTemperature" type="range" min="1" max="3" step="0.1" value="1" aria-describedby="cfrTempHint">
+              <output id="cfrTempValue" for="cfrTemperature">1.0</output>
+              <small id="cfrTempHint">1.0 按原表出招，温度越高，低概率招式越常见。</small>
+            </div>
+  </section>
+
+  <script src="js/engine.js?v=20261214-neighbors"></script>
+  <script src="js/skill-catalog.js"></script>
   <script src="js/ai/heuristic.js"></script>
-  <script src="js/ai/multiplayer.js"></script>
-  <script src="js/ai/search.js"></script>
-  <script src="js/ai/beliefs.js"></script>
-  <script src="js/ai/mcts.js"></script>
-  <script src="js/ai/levelk.js"></script>
-  <script src="js/ai/cfr.js"></script>
-  <script src="js/ai/weighted.js"></script>
-  <script src="js/ai/cases.js"></script>
-  <script src="js/ai/table.js"></script>
-  <script src="js/ai.js"></script>
-  <script src="js/board-circle.js"></script>
-  <script src="js/settings-ui.js"></script>
+  <script src="js/ai/multiplayer.js?v=20261214-duel"></script>
+  <script src="js/ai/search.js?v=20261214-multi"></script>
+  <script src="js/ai/table.js?v=20261214-duel"></script>
+  <script src="js/ai.js?v=20261214-duel"></script>
+  <script src="js/board-circle.js?v=20261214-room"></script>
+  <script src="js/settings-ui.js?v=20261213-cfr"></script>
   <script src="js/skill-tooltip.js"></script>
   <script src="js/hotkeys.js"></script>
-  <script src="js/replay.js"></script>
-  <script src="js/ui.js"></script>
+  <script src="js/round-motion.js?v=20261214-effects"></script>
+  <script src="js/skill-picker.js?v=20261214-speed"></script>
+  <script src="js/game-files.js?v=20261214-t7"></script>
+  <script src="js/replay.js?v=20261214-t7"></script>
+  <script src="js/reveal-slogans.js"></script>
+  <script src="js/strategy-files.js?v=20261214-speed"></script>
+  <dialog id="aiDialog" aria-labelledby="aiTitle">
+    <div class="test-row"><h2 id="aiTitle">AI 决策</h2><button class="ghost-btn" id="aiClose">关闭</button></div>
+    <div class="branch-fields">
+      <label>分析席位<select id="aiSeat"></select></label>
+      <label>试算温度 <output id="aiTempValue"></output><input type="range" min="1" max="3" step="0.1" id="aiTemp"></label>
+    </div>
+    <p id="aiSource"></p><p id="aiHint"></p>
+    <div id="aiRows"></div>
+    <p id="aiStatus" role="status"></p>
+    <button class="primary-btn" id="aiApply">应用到本席</button>
+  </dialog>
+  <dialog id="branchDialog" aria-labelledby="branchTitle">
+    <div class="test-row">
+      <h2 id="branchTitle">回退与分支</h2>
+      <button class="ghost-btn" id="branchClose">关闭</button>
+    </div>
+    <p id="branchCurrent"></p>
+    <div class="branch-fields">
+      <label>从哪里重新开始<select id="branchRound"></select></label>
+      <label>AI 随机种子<select id="branchSeedMode">
+        <option value="same">沿用原种子</option><option value="new">生成新种子</option><option value="custom">指定种子</option>
+      </select></label>
+      <label id="branchSeedField">指定种子<input id="branchSeed" placeholder="输入数字或文字"></label>
+    </div>
+    <p id="branchHint"></p>
+    <button class="primary-btn" id="branchCreate">新建分支</button>
+    <h3>本次测试</h3>
+    <p>各分支仅在本次测试中保留。离开或刷新前，请分别导出需要的对局。</p>
+    <div id="branchList"></div>
+  </dialog>
+  <script src="js/test-session.js?v=20261214-t7"></script>
+  <script src="js/test-mode.js?v=20261214-t7"></script>
+  <script src="js/ui.js?v=20261214-room"></script>
 </body>
 </html>

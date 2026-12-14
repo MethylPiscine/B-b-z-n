@@ -11,15 +11,8 @@
   "use strict";
 
   const KEY = "bobozan_ui";
-  const DEFAULTS = {
-    deviceMode: "auto",       // auto | mobile | desktop
-    theme: "tsinghua",        // tsinghua | peiyang
-    ruleset: "standard",      // standard | melee
-    layout: "classic",        // classic | circle
-    zanMode: "count",         // count | pips
-    hpMode: "hex",            // count | pips | hex
-    seatPalette: "beijing"
-  };
+  // 页面启动时由 settings-ui.js 载入 js/data/settings.json。
+  const DEFAULTS = {};
 
   /* 线路编号 1–8 对应座位 1–8；色值来自 Wikidata P465（sRGB）。 */
   const SEAT_PALETTES = {
@@ -36,15 +29,37 @@
   function getSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
-      const settings = Object.assign({}, DEFAULTS, saved || {});
-      if (settings.theme === "qinghua") settings.theme = "tsinghua";
-      if (settings.theme === "beiyang") settings.theme = "peiyang";
-      if (settings.theme !== "tsinghua" && settings.theme !== "peiyang") settings.theme = DEFAULTS.theme;
-      if (settings.ruleset !== "melee") settings.ruleset = "standard";
+      const settings = { ...DEFAULTS };
+      const aliases = { qinghua: "tsinghua", beiyang: "peiyang" };
+      if (Object.hasOwn(aliases, saved?.theme)) saved.theme = aliases[saved.theme];
+      for (const key of Object.keys(DEFAULTS)) {
+        if (Object.hasOwn(saved || {}, key) && root.BoBoZanSettings.validSetting(key,saved[key])) {
+          settings[key] = saved[key];
+        }
+      }
       return settings;
     } catch (error) {
       return Object.assign({}, DEFAULTS);
     }
+  }
+
+  // 导入设置只能引用已授权的本地句柄或项目发布目录内的单个 JSON。
+  function validStrategyRef(ref) {
+    if (ref === null) return true;
+    if (typeof ref === "string") {
+      return /^training\/outputs\/releases\/[a-zA-Z0-9_(),. -]{1,240}\.json$/i.test(ref);
+    }
+    return !!ref && Object.keys(ref).length === 2 && typeof ref.id === "string" &&
+      /^[0-9a-f-]{36}$/.test(ref.id) && typeof ref.name === "string" &&
+      ref.name.length <= 255 && !/[\\/]/.test(ref.name) && /\.json$/i.test(ref.name);
+  }
+
+  function validTemperature(value) {
+    return typeof value === "number" && Number.isInteger(value * 10) && value >= 1 && value <= 3;
+  }
+
+  function validModifier(code) {
+    return typeof code === "string" && /^(Space|AltLeft|AltRight|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Period|Slash|Digit0|Numpad0|NumpadAdd|NumpadSubtract|NumpadMultiply|NumpadDivide|NumpadDecimal|CapsLock|Tab|F[1-9]|F1[0-2])$/.test(code);
   }
 
   function saveSettings(patch) {
@@ -121,7 +136,7 @@
   function hpHtml(p, mode, seat) {
     const hp = Math.max(0, p.hp);
     if (mode === "hex") return hexHpHtml(p, seat);
-    if (mode === "count") {
+    if (mode === "count" || p.maxHp > 30) {
       return '<span class="res-line">' +
         '<svg class="hp-heart" viewBox="0 0 24 24" aria-hidden="true">' +
           '<path d="M12 21.2 10.4 19.8C5.2 15.2 2 12.3 2 8.7 2 5.8 4.2 3.6 7.1 3.6c1.7 0 3.3.8 4.3 2.1 1-1.3 2.6-2.1 4.3-2.1 2.9 0 5.1 2.2 5.1 5.1 0 3.6-3.2 6.5-8.4 11.1L12 21.2Z"/>' +
@@ -129,7 +144,7 @@
         '<span class="res-num">' + hp + "</span></span>";
     }
     let pips = "";
-    for (let i = 0; i < p.maxHp; i++) {
+    for (let i = 0; i < (p.maxHp || 6); i++) {
       pips += '<span class="mini-hp' + (i < hp ? " is-full" : "") + '"></span>';
     }
     return '<span class="res-line"><span class="mini-hp-row">' + pips + '</span><span class="res-num small">' + hp + "</span></span>";
@@ -150,12 +165,14 @@
     return '<span class="res-line"><span class="mini-zan-row">' + pips + "</span></span>";
   }
 
-  function statusHtml(p) {
+  function statusHtml(p, moved) {
     const chips = [];
-    if (p.fistsReceived) chips.push('<span class="status-chip">' + (p.hasFist ? "👊 持拳" : "已用拳") + "</span>");
-      if (p.flaw > 0) chips.push('<span class="mini-status flaw">破绽×' + p.flaw + "</span>");
+    if (p.alive && p.connected === false) chips.push('<span class="mini-status">离线 · AI 托管</span>');
+    if (p.alive && moved) chips.push('<span class="mini-status def">已出招</span>');
+    if (p.flaw > 0) chips.push('<span class="mini-status flaw">破绽×' + p.flaw + "</span>");
     if (p.pendingFlaw > 0) chips.push('<span class="mini-status flaw-next">破绽待生效×' + p.pendingFlaw + "</span>");
     if (p.infinity) chips.push('<span class="mini-status inf">无限攒</span>');
+    if (p.alive && p.silenced) chips.push('<span class="mini-status silence">沉默</span>');
     if (p.defense) chips.push('<span class="mini-status def">防御</span>');
     if (!p.alive) {
       chips.push('<span class="mini-status dead">已阵亡</span>');
@@ -172,16 +189,18 @@
     let state = "none";
     let label = "";
     let title = "没有拳";
-    if (hasFist && chargedRound != null && currentRound != null && chargedRound === currentRound - 1) {
+    if (hasFist && chargedRound != null && currentRound != null &&
+        (chargedRound === currentRound || chargedRound === currentRound - 1)) {
       state = "ready";
-      label = "拳";
-      title = "已蓄力，本回合可以出拳";
+      label = "💪";
+      title = chargedRound === currentRound ? "已蓄力，下一回合可以出拳" : "已蓄力，本回合可以出拳";
     } else if (hasFist) {
       state = "owned";
-      label = "拳";
+      label = "✊";
       title = "持有一拳，尚未完成蓄力";
     } else if (received > 0) {
       state = "used";
+      label = "✊";
       title = "本局的一拳已经用完";
     }
     return '<span class="fist-badge fist-' + state + '" title="' + title + '" aria-label="' + title + '">' +
@@ -202,7 +221,10 @@
     opts = opts || {};
     const settings = getSettings();
     const n = players.length;
+    const horizontalPair = n === 2;
+    root.BoBoZanMotion?.clearPreview(container);
     container.innerHTML = "";
+    container.dataset.seats = n;
     container.className = "circle-board" + (opts.className ? " " + opts.className : "");
 
     // 座位固定按 1 → 2 → … → n 顺时针排列，阵亡后也不改变位置。
@@ -213,23 +235,20 @@
     order.forEach(function (seat, pos) {
       const p = players[seat];
       const angle = -Math.PI / 2 + (pos * Math.PI * 2) / n;
-      const x = 50 + Math.cos(angle) * radius;
-      const y = 50 + Math.sin(angle) * radius;
+      const x = horizontalPair ? (pos === 0 ? 25 : 75) : 50 + Math.cos(angle) * radius;
+      const y = horizontalPair ? 50 : 50 + Math.sin(angle) * radius;
 
       const node = document.createElement("div");
       const isMe = opts.mySeat === seat;
       const isActive = opts.activeSeat === seat;
       const isTarget = (opts.selectedTargets || []).indexOf(p.id) >= 0 ||
         opts.selectedTarget === p.id;
-      const controlled = (opts.adminSeats || []).indexOf(seat) >= 0;
 
       node.className = "circle-node" +
         (p.alive ? "" : " is-dead") +
         (isActive ? " is-turn" : "") +
         (isTarget ? " is-target" : "") +
-        (isMe ? " is-me" : "") +
-        (controlled ? " is-controlled" : "") +
-        (opts.adminMode && opts.roles && opts.roles[seat] ? " role-" + opts.roles[seat] : "");
+        (isMe ? " is-me" : "");
       node.style.left = x + "%";
       node.style.top = y + "%";
       node.dataset.seat = seat;
@@ -239,24 +258,19 @@
         '<div class="circle-avatar" style="background:' + seatColor(seat) +
           ';color:' + seatTextColor(seat) + '">' +
           fistBadgeHtml(p, opts.round) +
+          (opts.ruleset === "melee" ? "" : temporaryBadgeHtml(p)) +
           '<span class="circle-seat-no">' + (seat + 1) + "</span>" +
           (isMe ? '<i class="you-dot">你</i>' : "") +
-          (controlled && !isMe ? '<i class="ctrl-dot">控</i>' : "") +
         "</div>" +
         '<div class="circle-name">' + escapeHtml(p.name) + "</div>" +
         '<div class="circle-res">' + zanHtml(p, settings.zanMode) + absorbHtml(p, opts) + "</div>" +
-        '<div class="circle-status">' + statusHtml(p) + "</div>";
+        '<div class="circle-status">' + statusHtml(p, opts.movedSeats?.has(seat)) + "</div>";
 
       node.addEventListener("click", function (event) {
         event.stopPropagation();
         if (opts.onSeatClick) opts.onSeatClick(seat, event);
       });
 
-      node.addEventListener("contextmenu", function (event) {
-        if (!opts.onSeatContextMenu) return;
-        event.preventDefault();
-        opts.onSeatContextMenu(seat, event);
-      });
 
       if (opts.history) {
         node.addEventListener("mouseenter", function () {
@@ -313,10 +327,16 @@
       container.appendChild(node);
     });
 
+    container.querySelectorAll(".temporary-badge").forEach((badge, seat) => {
+      const skill = players[seat].temporarySkill;
+      if (skill) root.BoBoZanHotkeys.paint(badge, "exclusive", skill);
+    });
+    if (opts.option) root.BoBoZanMotion?.preview(container, players, opts);
+
     const center = document.createElement("div");
     center.className = "circle-center";
     center.innerHTML =
-      '<div class="center-round">' + escapeHtml(opts.centerTitle || "") + "</div>" +
+      (opts.centerTitle ? '<div class="center-round">' + escapeHtml(opts.centerTitle) + "</div>" : "") +
       '<div class="center-mode">' + escapeHtml(opts.centerMode || "") + "</div>" +
       '<div class="center-hint">' + escapeHtml(opts.centerHint || "") + "</div>";
     container.appendChild(center);
@@ -327,16 +347,70 @@
     container.appendChild(tip);
   }
 
+  function temporaryIcon(skill) {
+    return skill ? (root.BoBoZanSkills?.getSkill(skill).emoji ?? "") : "";
+  }
+
+  function temporaryTitle(player) {
+    const skill = player.temporarySkill;
+    return skill ? "临时" + window.BoBoZan.ACTIONS[skill].name : "临时槽为空";
+  }
+
+  function temporaryBadgeHtml(player) {
+    return '<span class="temporary-badge" title="' + temporaryTitle(player) + '">' +
+      escapeHtml(temporaryIcon(player.temporarySkill)) + "</span>";
+  }
+
+  function renderTemporarySlot(container, player, option, selected, onSelect) {
+    const slot = document.createElement("div");
+    slot.className = "temporary-action-slot";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "temporary-slot-button" + (selected ? " is-selected" : "");
+    if (player.temporarySkill) root.BoBoZanHotkeys.paint(button, "exclusive", player.temporarySkill);
+    button.dataset.action = "useTemporary";
+    button.disabled = !option || !!option.disabled;
+    button.title = temporaryTitle(player);
+    button.setAttribute("aria-label", button.title);
+    button.setAttribute("aria-pressed", String(selected));
+    button.textContent = temporaryIcon(player.temporarySkill);
+    if (option) root.BoBoZanSkillTooltip?.attach(button, option);
+    if (option) button.addEventListener("click", onSelect);
+    const label = document.createElement("span");
+    const key = root.BoBoZanHotkeys?.shortcutFor("useTemporary");
+    label.textContent = option && !option.disabled ? [option.name, "免费", key].filter(Boolean).join(" · ") : temporaryTitle(player);
+    slot.append(button, label);
+    container.appendChild(slot);
+  }
+
+  // 结算沿用原座位和头像，更新资源时不替换点击目标。
+  function updateSeat(node, player, round, settings, hpOnly = false) {
+    const seat = Number(node.dataset.seat);
+    node.querySelector(".circle-node-hp").innerHTML = hpHtml(player, settings.hpMode, seat);
+    if (hpOnly) return;
+    node.classList.toggle("is-dead", !player.alive);
+    node.querySelector(".circle-res").innerHTML = zanHtml(player, settings.zanMode);
+    node.querySelector(".circle-status").innerHTML = statusHtml(player, false);
+    node.querySelector(".fist-badge").outerHTML = fistBadgeHtml(player, round);
+    const slot = node.querySelector(".temporary-badge");
+    if (slot) {
+      slot.outerHTML = temporaryBadgeHtml(player);
+      if (player.temporarySkill) root.BoBoZanHotkeys.paint(node.querySelector(".temporary-badge"), "exclusive", player.temporarySkill);
+    }
+  }
+
   root.BoBoZanBoard = {
+    updateSeat,
     getSettings: getSettings,
     saveSettings: saveSettings,
     render: render,
     seatColor: seatColor,
     seatTextColor: seatTextColor,
     SEAT_PALETTES: SEAT_PALETTES,
-    hexHpHtml: hexHpHtml,
-    hpHtml: hpHtml,
-    fistBadgeHtml: fistBadgeHtml,
+    renderTemporarySlot: renderTemporarySlot,
+    validModifier,
+    validTemperature,
+    validStrategyRef,
     DEFAULTS: DEFAULTS
   };
 })(typeof window !== "undefined" ? window : this);

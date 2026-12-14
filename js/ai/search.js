@@ -1,4 +1,4 @@
-﻿/*
+/*
  * 波波攒 · AI 策略 B：前瞻搜索（expectimax，两层）
  *
  * 与一层的区别：会连算“本回合 + 下一回合”，因此能评估：
@@ -16,12 +16,12 @@
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("../engine.js"), require("./heuristic.js"), require("./personality.js"));
+    module.exports = factory(require("../engine.js"), require("./heuristic.js"));
   } else {
     root.BoBoZanAI = root.BoBoZanAI || {};
-    root.BoBoZanAI.search = factory(root.BoBoZan, root.BoBoZanAI.heuristic, root.BoBoZanAI.personality);
+    root.BoBoZanAI.search = factory(root.BoBoZan, root.BoBoZanAI.heuristic);
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (Engine, heuristic, personality) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Engine, heuristic) {
   "use strict";
 
   const TOP = 6;      // 每层每方取前几个候选
@@ -96,8 +96,11 @@
     const opp = opponents[0] || null;
 
     if (state.phase === "gameover") {
-      // 名次感知：赢 1000，平局约 800，越晚死亡 / 名次越高分越高
-      return personality.rankingValue(state, aiId) * 1000;
+      const ranking = state.ranking.length ? state.ranking : Engine.computeRanking(state);
+      const rank = ranking.find(row => row.playerId === aiId).rank;
+      const ties = ranking.filter(row => row.rank === rank).length;
+      const position = rank + (ties - 1) / 2;
+      return 1000 * (1 - 2 * (position - 1) / Math.max(1, ranking.length - 1));
     }
 
     let v = 0;
@@ -233,21 +236,37 @@
   }
 
   /* 对局用：在接近最优的几个候选中随机，降低可预测性 */
-  function choose(state, aiId, rng) {
-    rng = rng || Math.random;
+  function candidates(state,aiId) {
     const scored = scoreCandidates(state, aiId, DEPTH, TOP);
-    if (!scored.length) return { type: "noop" };
+    if (!scored.length) return null;
 
     scored.sort(function (a, b) { return b.value - a.value; });
     const top = scored[0];
     const safe = scored.filter(function (s) { return s.value > -100; });
+    const pool=safe.slice(0, 3);
+    const weights=pool.map((_,i)=>3-i);
+    return {scored,top,pool,weights,explore:top.value<900 && pool.length>1};
+  }
+
+  function distribution(state,id) {
+    const plan=candidates(state,id);
+    if(!plan) return [];
+    const {scored,top,pool,weights,explore}=plan;
+    const sum=weights.reduce((a,b)=>a+b,0);
+    return scored.map(item=>({opt:item.opt,prob:(item===top?(explore ? .85:1):0)+
+      (explore ? .15*(weights[pool.indexOf(item)]||0)/sum:0)}));
+  }
+
+  function choose(state, aiId, rng) {
+    rng = rng || Math.random;
+    const plan=candidates(state,aiId);
+    if(!plan) return {type:"noop"};
+    const {top,pool,weights,explore}=plan;
     let pick = top;
 
     // 终局必胜不探索；其余情况 15% 概率在 top3 安全动作中加权随机，
     // 避免“必定出某一手”而被对手读死。
-    if (top.value < 900 && safe.length > 1 && rng() < 0.15) {
-      const pool = safe.slice(0, 3);
-      const weights = pool.map(function (s, i) { return Math.max(1, 3 - i); });
+    if (explore && rng() < 0.15) {
       const total = weights.reduce(function (a, b) { return a + b; }, 0);
       let roll = rng() * total;
       for (let i = 0; i < pool.length; i++) {
@@ -264,7 +283,7 @@
 
   return {
     name: "search",
-    choose: choose,
+    distribution, choose: choose,
     best: best,
     scoreCandidates: scoreCandidates,
     evaluate: evaluate
