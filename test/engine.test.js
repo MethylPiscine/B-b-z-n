@@ -217,10 +217,29 @@ test("自爆链：A 自爆，B 吸 A，C 吸 B，A 不爆，B 和 C 爆", functi
   assert.equal(s.phase, "resolved", "还有两名存活者，对局继续");
 });
 
-test("自爆：防御不能挡相邻伤害", function () {
-  const s = makeGame([{}, {}]);
-  play(s, [act("selfdestruct"), act("defense")]);
-  assert.equal(p(s, "p2").hp, 3);
+test("自爆：仅防御、遁地和结界挡住相邻伤害", function () {
+  for (const type of ["defense", "dodge", "barrier", "reflect", "gaofang", "wave", "closure", "xiwang", "flash"]) {
+    const s = makeGame([{}, { zan: Engine.ACTIONS[type].cost }]);
+    const { log } = play(s, [act("selfdestruct"), act(type)]);
+    const blocked = ["defense", "dodge", "barrier"].includes(type);
+    assert.equal(s.players[0].alive, false);
+    assert.equal(s.players[1].hp, blocked ? 6 : 3, type);
+    assert.equal(s.players[1].zan, 0, type);
+    assert.equal(log.some(e => e.tier === "selfdestruct" && e.kind === "block" &&
+      e.text.includes("「" + Engine.ACTIONS[type].name + "」")), blocked, type);
+  }
+});
+
+test("肉搏模式：防御同时挡住左右两次自爆，未防御者伤害叠加", function () {
+  const s = Engine.createGame({ruleset: "melee", players: [{}, {}, {}, {}]});
+  play(s, [act("selfdestruct"), act("defense"), act("selfdestruct"), act("zan")]);
+  assert.deepEqual(s.players.map(player => player.hp), [0, 6, 0, 0]);
+});
+
+test("吸接过自爆后，遁地仍能挡住相邻伤害", function () {
+  const s = makeGame([{}, {}, {zan: 2}, {}]);
+  play(s, [act("selfdestruct"), act("absorb", "p1"), act("dodge"), act("noop")]);
+  assert.deepEqual(s.players.map(player => player.hp), [3, 0, 6, 6]);
 });
 
 /* ------------------------------------------------------------------ *

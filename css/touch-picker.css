@@ -1,0 +1,133 @@
+/* 竖屏保留记录标题。折叠只影响显示，不中断逐步记录。 */
+.log-toggle { display: none; }
+@media (orientation: portrait) {
+  html[data-device=mobile] #gameScreen .table { margin-top: 6px; gap: 6px; }
+  html[data-device=mobile] .log-panel .panel-head {
+    padding: 7px 12px; align-items: center; cursor: pointer;
+  }
+  html[data-device=mobile] .log-panel:not(.log-open) .panel-head { border-bottom: 0; }
+  html[data-device=mobile] .log-panel:not(.log-open) .log-list { display: none; }
+  html[data-device=mobile] .log-panel .panel-head h2 { font-size: 14px; }
+  html[data-device=mobile] .log-panel .panel-tag { margin-left: auto; }
+  html[data-device=mobile] .log-toggle {
+    display: inline-flex; align-items: center; gap: 6px; color: var(--red-dark);
+    background: none; border: 0; font-size: 13px; padding: 4px; cursor: pointer;
+  }
+  .log-toggle::after {
+    content: ""; width: 6px; height: 6px; border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg);
+  }
+  .log-open .log-toggle::after { transform: translateY(2px) rotate(225deg); }
+}
+
+.choice-panel:has(.touch-pad) {
+  --pad-gap: 5px;
+  --pad-height: clamp(42px, 6.45dvh, 58px);
+  position: relative;
+  padding: 0;
+  border-radius: 15px;
+  overflow: hidden;
+}
+.choice-panel:has(.touch-pad) :is(.panel-head,.target-area,.selected-line) { display: none; }
+#gameScreen .choice-panel .action-grid:has(.touch-pad) {
+  display: block; padding: 0; margin: 0; max-height: none; overflow: visible;
+}
+.touch-pad { padding: 0 7px 7px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.touch-caption {
+  display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 3px;
+  color: var(--ink-soft); font-size: 12px;
+}
+.touch-caption strong { font-size: 14px; color: var(--ink); }
+.planning .touch-caption strong { color: var(--teal); }
+.touch-keys, .touch-footer {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: var(--pad-height); gap: var(--pad-gap);
+}
+.touch-keys .touch-key {
+  min-height: 0; font: 600 clamp(11px,3.25vw,14px)/1.1 var(--mixed-font);
+  border-radius: 9px; gap: 3px; padding: 1px; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-key .skill-emoji { font-size: clamp(16px, 2.35dvh, 22px); line-height: 1.1; }
+.touch-key:disabled { border-color: color-mix(in srgb,var(--group-color) 40%,white); }
+.touch-key:disabled > * { opacity: .55; }
+.touch-key.is-selected:enabled { background: var(--group-color); color: white; }
+.touch-key.is-selected::after { font-size: 10px; right: 3px; }
+.touch-key[data-action=xiwang], .touch-reserve { grid-column: span 2; }
+.touch-reserve, .touch-current {
+  display: grid; place-items: center; border-radius: 9px; font-weight: 600;
+}
+.touch-reserve { color: var(--teal); background: #e2efea; font-size: 14px; }
+.touch-current { grid-column: span 3; color: var(--ink-soft); font-size: 13px; }
+.tabs .touch-keys { grid-template-rows: repeat(2,var(--pad-height)); }
+.tabs .touch-keys:has(> :last-child:nth-child(-n+5)) {
+  grid-template-rows: calc(2 * var(--pad-height) + var(--pad-gap));
+}
+.tabs .touch-keys:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.touch-tabs {
+  display: grid; grid-template-columns: repeat(4,1fr);
+  margin: 7px 0; padding: 3px; gap: 3px; border-radius: 10px; background: #ebe3de;
+}
+.touch-tab {
+  font: 600 14px var(--mixed-font); border: none; border-radius: 8px;
+  color: var(--ink-soft); background: transparent; min-height: 38px; cursor: pointer;
+}
+.touch-tab[aria-pressed=true] { color: var(--red-dark); background: white; box-shadow: var(--shadow-sm); }
+/* 直接复用原确认按钮，右下两格预留给它，预选中仅显示状态。 */
+.choice-panel:has(.touch-pad) .confirm-bar {
+  position: absolute; bottom: 7px; right: 7px; height: var(--pad-height);
+  width: calc((100% - 14px) * .4 - var(--pad-gap) * .6);
+  padding: 0; border: none; margin: 0;
+}
+.choice-panel:has(.touch-pad) .confirm-bar .primary-btn {
+  width: 100%; height: 100%; padding: 0; border-radius: 9px; font-size: 14px;
+}
+.choice-panel:has(.touch-pad) .confirm-bar .primary-btn:disabled { background: #ded9d6; color: #716968; opacity: 1; }
+.circle-node.plan-target .circle-avatar { outline: 3px solid var(--teal); outline-offset: 4px; }
+@media (orientation: portrait) {
+  #gameScreen.online-screen:has(.touch-pad) { padding: 0; min-height: 0; }
+  #gameScreen:has(.touch-pad) .online-roundbar { margin: 0; gap: 4px; flex-wrap: wrap; }
+  #gameScreen:has(.touch-pad) .round-kicker { display: none; }
+  #gameScreen:has(.touch-pad) .round-label { font-size: 11px; gap: 4px; }
+  #gameScreen:has(.touch-pad) .round-label .room-code { font-size: 11px; letter-spacing: .04em; }
+  #gameScreen:has(.touch-pad) .online-roundbar > div:last-child { gap: 4px !important; white-space: nowrap; }
+  #gameScreen:has(.touch-pad) .circle-board:not([data-seats="2"]) .circle-node[data-seat="0"] {
+    top: max(54px, 16%) !important;
+  }
+  #gameScreen:has(.touch-pad) .circle-board:not([data-seats="2"]) .circle-node-hp:has(.mini-hp-row) { top: -12px; }
+  #gameScreen.online-screen:has(.touch-pad) .choice-panel { --pad-height: clamp(41px, 5.9dvh, 56px); }
+  #gameScreen:has(.touch-pad) .circle-board:is([data-seats="6"],[data-seats="7"],[data-seats="8"]) ~ .table .choice-panel {
+    --pad-height: clamp(40px, 5.45dvh, 54px);
+  }
+  #gameScreen:has(.touch-pad) .online-roundbar .ghost-btn { font-size: 11px; padding: 4px 8px; }
+  #gameScreen:has(.touch-pad) .circle-board[data-seats="2"] { min-height: clamp(128px, 24dvh, 230px); }
+  #gameScreen:has(.touch-pad) .circle-board:not([data-seats="2"]) {
+    min-height: clamp(230px, 34dvh, 340px);
+  }
+  #gameScreen:has(.touch-pad) .circle-board:is([data-seats="6"],[data-seats="7"],[data-seats="8"]) {
+    min-height: clamp(295px, 38dvh, 390px);
+  }
+  /* 八人局左席、右下席的血量避开上一位的攒和结算标签。 */
+  #gameScreen:has(.touch-pad) .circle-board[data-seats="8"] :is([data-seat="6"],[data-seat="3"]) .circle-node-hp:has(.hex-hp) {
+    right: auto; left: calc(50% - 47px); top: 1px;
+  }
+  #gameScreen:has(.touch-pad) [data-seats="8"] [data-seat="1"] .motion-callout { left: 24%; }
+  #gameScreen:has(.touch-pad) [data-seats="8"] [data-seat="7"] .motion-callout { left: 76%; }
+  #gameScreen:has(.touch-pad) [data-seats="8"] [data-seat="4"] .motion-callout {
+    top: 58%; left: 109%;
+  }
+  #gameScreen:has(.touch-pad) .round-strip { margin: 4px auto 0; padding: 3px; }
+  #gameScreen:has(.touch-pad) .round-strip button { padding: 4px 6px; }
+  #gameScreen:has(.touch-pad) .motion-step { flex: 1; }
+  @media (max-height: 720px) {
+    .choice-panel:has(.touch-pad) { --pad-gap: 3px; }
+    .touch-caption { height: 28px; }
+    #gameScreen:has(.touch-pad) .circle-board[data-seats="2"] { min-height: clamp(114px, 20dvh, 144px); }
+    .app:has(#gameScreen:not([hidden]) .touch-pad) .topbar { padding-block: 3px; }
+    #gameScreen:has(.touch-pad) { padding-top: 0; }
+  }
+}
+
+.choice-panel:has(.action-grid[inert] .touch-pad) .touch-caption { display: none; }
+.choice-panel:has(.action-grid[inert] .touch-pad) .panel-head { display: flex; padding: 6px 10px; }
+.choice-panel:has(.action-grid[inert] .touch-pad) .touch-keys { opacity: .55; }

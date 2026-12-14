@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#f6f1e7">
   <title>波波攒 · 联机房间</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/replay.css?v=20261214-t6">
   <style>
     .online-app { padding-bottom: 48px; }
     .online-screen { min-height: calc(100vh - 110px); display: grid; place-items: start center; padding: 28px 0 60px; }
@@ -66,8 +67,6 @@
     .online-roundbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 14px; }
     .online-roundbar .room-code { font-size: 13px; }
     .online-wait { padding: 16px; border: 1px dashed var(--line-strong); border-radius: 14px; color: var(--muted); font-size: 12px; text-align: center; }
-    .reveal-actions.reveal-3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
-    .reveal-actions.reveal-4 { grid-template-columns: repeat(2, minmax(0,1fr)); }
     @media (max-width: 680px) {
       .online-card { padding: 20px 16px; }
       .connect-actions { flex-direction: column; align-items: stretch; }
@@ -77,6 +76,8 @@
       .lobby-foot .primary-btn { width: 100%; }
     }
   </style>
+  <link rel="stylesheet" href="css/round-motion.css">
+  <link rel="stylesheet" href="css/touch-picker.css">
 </head>
 <body>
   <div class="app online-app">
@@ -221,7 +222,13 @@
           </div>
         </section>
 
-        <div id="onlineArena" class="arena"></div>
+        <div id="onlineArena" class="circle-board"></div>
+        <div id="onlineReveal" class="round-strip" hidden>
+          <div class="motion-controls"></div>
+          <span class="round-slogan" id="onlineRevealSlogan" hidden></span>
+          <button id="onlineRevealExitBtn" class="ghost-btn" type="button" hidden>退出观战</button>
+          <button class="primary-btn" id="onlineRevealBtn" type="button">继续</button>
+        </div>
 
         <div class="table">
           <section class="panel log-panel">
@@ -251,29 +258,6 @@
     </section>
   </div>
 
-  <!-- 回合揭晓 -->
-  <div id="onlineReveal" class="overlay" hidden>
-    <div class="overlay-card reveal-card">
-      <div class="overlay-head">
-        <div>
-          <div class="overlay-kicker">本回合揭晓</div>
-          <h2 class="overlay-title" id="onlineRevealTitle">第 1 回合</h2>
-        </div>
-        <span class="phase-pill" id="onlineRevealPhase">结算完成</span>
-      </div>
-      <div class="reveal-actions" id="onlineRevealActions"></div>
-      <div class="reveal-log" id="onlineRevealLog"></div>
-      <div class="overlay-foot">
-        <span class="overlay-note">后倒下的人更接近胜利。</span>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
-          <button id="onlineRevealExitBtn" class="ghost-btn" type="button" hidden>退出观战</button>
-          <span class="overlay-note" id="onlineRevealSlogan" hidden></span>
-          <button id="onlineRevealBtn" class="primary-btn" type="button">继续</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- 结束 -->
   <div id="onlineEnd" class="overlay" hidden>
     <div class="overlay-card end-card">
@@ -296,38 +280,7 @@
   </div>
 
   <!-- 复盘 -->
-  <div id="replayOverlay" class="overlay" hidden>
-    <div class="overlay-card replay-card">
-      <div class="overlay-head">
-        <div>
-          <div class="overlay-kicker">REPLAY</div>
-          <h2 class="overlay-title" id="replayTitle">对局复盘</h2>
-        </div>
-        <button id="replayCloseBtn" class="ghost-btn" type="button">关闭</button>
-      </div>
-      <div id="replayBoard" class="replay-board"></div>
-      <div id="replayMeta" class="replay-meta"></div>
-      <div id="replayLog" class="replay-log"></div>
-      <div class="replay-controls">
-        <button id="replayPrevBtn" class="replay-btn" type="button" title="上一回合">⏮</button>
-        <button id="replayPlayBtn" class="primary-btn replay-play" type="button" title="播放/暂停">▶</button>
-        <button id="replayNextBtn" class="replay-btn" type="button" title="下一回合">⏭</button>
-        <input id="replaySlider" class="replay-slider" type="range" min="0" max="0" value="0">
-        <span id="replayProgress" class="replay-progress">0 / 0</span>
-        <select id="replaySpeed" class="replay-speed" title="播放速度">
-          <option value="2200">慢</option>
-          <option value="1400" selected>正常</option>
-          <option value="800">快</option>
-        </select>
-      </div>
-      <div class="replay-upload">
-        <label class="ghost-btn replay-upload-btn">上传 JSON
-          <input id="replayFile" type="file" accept=".json,application/json" hidden>
-        </label>
-        <span id="replayMsg" class="online-msg"></span>
-      </div>
-    </div>
-  </div>
+  <div id="replayOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="replayTitle" hidden></div>
   <!-- 管理员的确认 / 选择弹窗 -->
   <div id="adminDialog" class="overlay" hidden>
     <div class="overlay-card admin-dialog-card">
@@ -337,13 +290,16 @@
     </div>
   </div>
 
-  <script src="js/engine.js"></script>
+  <script src="js/engine.js?v=20261214-speed"></script>
   <script src="js/skill-catalog.js"></script>
   <script src="js/board-circle.js"></script>
   <script src="js/settings-ui.js"></script>
   <script src="js/skill-tooltip.js"></script>
   <script src="js/hotkeys.js"></script>
-  <script src="js/replay.js"></script>
+  <script src="js/round-motion.js?v=20261214-t5"></script>
+  <script src="js/skill-picker.js?v=20261214-speed"></script>
+  <script src="js/game-files.js?v=20261214-t6"></script>
+  <script src="js/replay.js?v=20261214-t6"></script>
   <script src="js/reveal-slogans.js"></script>
   <script src="js/online.js"></script>
 </body>

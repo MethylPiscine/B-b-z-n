@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "settings": {
+    "deviceMode": "auto",
+    "continueMode": "auto",
+    "mobileLayout": "fixed",
+    "skillLayout": "keyboard",
+    "theme": "paper",
+    "ruleset": "melee",
+    "skillModifier": "none",
+    "confirmModifier": "none",
+    "seatPalette": "beijing",
+    "zanMode": "pips",
+    "hpMode": "hex",
+    "customColor": "#446e6a",
+    "skillModifierKey": "Space",
+    "confirmModifierKey": "Space",
+    "cfrTemperature": 1,
+    "cfrStandard": {
+      "name": "cfr_standard(1e3,1e5,7).json",
+      "id": "51e62445-7cd0-490a-baa3-48f5b7a8d647"
+    },
+    "cfrMelee": {
+      "name": "dp_lp_melee.json",
+      "id": "4b0aa22f-dd66-4fe4-8b5f-10c93d89f328"
+    }
+  }
+}

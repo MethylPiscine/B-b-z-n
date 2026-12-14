@@ -10,7 +10,6 @@
 })(globalThis, function (Engine) {
   "use strict";
 
-  const rulesVersion = "2026-12-11";
   const fields = "hp,zan,flaw,pendingFlaw,infinity,hasFist,fistsReceived,charged";
   const temporarySkills = [null, "haixiao", "reflect"];
   const modes = ["standard", "melee"];
@@ -49,6 +48,7 @@
   }
 
   function metadata(ruleset) {
+    const rulesVersion = Engine.RULES_VERSION;
     const format = ruleset === "standard" ? fields + ",temporarySelf,temporaryOpponent" : fields;
     return { version: 2, rulesVersion, ruleset, fields: format, maxRounds: Engine.MAX_ROUNDS, maxZan: Engine.maxZan(ruleset) };
   }
@@ -80,14 +80,24 @@
     }
   }
 
+  // 上一版只调整了判定先后，状态键和动作顺序一致。兼容仅限读取。
+  function acceptsRules(version) {
+    return version===Engine.RULES_VERSION ||
+      (Engine.RULES_VERSION==="2026-12-14" && version==="2026-12-13");
+  }
+  function previousRules(mode) {
+    const version=tables.get(mode)?.rulesVersion;
+    return version && version!==Engine.RULES_VERSION ? version : null;
+  }
+
   function checkMode(data, expectedMode) {
     const legacy = Array.isArray(data);
     const mode = legacy ? "standard" : data?.ruleset;
     if (!modes.includes(mode) || (expectedMode && expectedMode !== mode)) throw new Error("策略表与对局模式不匹配");
     const timed = data.version === 3;
-    const format = metadata(mode).fields;
-    if (!legacy && !(data.version === 2 && data.rulesVersion === rulesVersion && data.fields === format) &&
-        !(timed && data.rulesVersion === rulesVersion && data.fields === format + ",remaining" &&
+    const { fields: format } = metadata(mode);
+    if (!legacy && !(data.version === 2 && acceptsRules(data.rulesVersion) && data.fields === format) &&
+        !(timed && acceptsRules(data.rulesVersion) && data.fields === format + ",remaining" &&
           data.maxRounds === Engine.MAX_ROUNDS && data.maxZan === Engine.maxZan(mode))) {
       throw new Error("策略版本或状态键格式不兼容");
     }
@@ -132,7 +142,8 @@
       const cap = legacy ? 20 : Engine.maxZan(mode);
       if (highest > cap) throw new Error("角色状态超出规则范围");
       if (!next.size) throw new Error("需要非空策略条目数组");
-      tables.set(mode, { legacy, timed, rows: next });
+      tables.set(mode, { legacy, timed, rows: next, rulesVersion:data.rulesVersion });
+      if (previousRules(mode)) console.warn("[CFR]",mode,"沿用旧策略表",data.rulesVersion,"。当前自爆先于出拳，请重训。");
       return next.size;
     }
     return { add, commit };
@@ -263,6 +274,7 @@
       const data = await response.json();
       if (tables.get(mode) !== previous) return false;
       importEntries(data, mode);
+      if (typeof document!=="undefined") document.dispatchEvent(new Event("bobozan:tableloaded"));
       return true;
     } catch (error) {
       console.warn("[CFR]", error.message);
@@ -272,7 +284,12 @@
 
   function lookup(state, id) {
     if (state?.players?.length !== 2 || state.phase !== "choosing") return null;
+    // Published strategies model default blood and silence settings only.
+    if (state.players.some(p => p.hp > Engine.MAX_HP ||
+      (p.silenceThreshold ?? Engine.DEFAULT_SILENCE_THRESHOLD) !== Engine.DEFAULT_SILENCE_THRESHOLD)) return null;
     const mode = state.ruleset || "standard";
+    if ((state.maxRounds ?? Engine.MAX_ROUNDS) !== Engine.MAX_ROUNDS ||
+        Engine.zanLimit(state) !== Engine.maxZan(mode)) return null;
     const seat = state.players.findIndex(p => p.id === id);
     if (seat < 0 || !ensureLoaded(mode)) return null;
     const { legacy, rows, timed } = tables.get(mode);
@@ -318,6 +335,6 @@
     loadFromUrl(window.BOBOZAN_CFR_URL || "training/models/" + filenames.standard);
     loadFromUrl(window.BOBOZAN_CFR_MELEE_URL || "training/models/" + filenames.melee, "melee");
   }
-  return { name: "table", metadata, filenames, restore, validateKey, stateKey, keyOf, lookup,
+  return { name: "table", metadata, acceptsRules, previousRules, filenames, restore, validateKey, stateKey, keyOf, lookup,
     loadEntries, importEntries, importFile, loadFromUrl, ensureLoaded, setTemperature, choose, best, isReady, size };
 });

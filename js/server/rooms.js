@@ -16,6 +16,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const Engine = require("../engine.js");
+const Files = require("../game-files.js");
 const AI = require("../ai.js");
 const Personality = require("../ai/personality.js");
 const Names = require("../data/names.js");
@@ -131,6 +132,8 @@ function createRoomSystem(send, options) {
         hasFist: p.hasFist, fistsReceived: p.fistsReceived, chargedRound: p.chargedRound,
         temporarySkill: p.temporarySkill || null,
         alive: p.alive,
+        deathRound: p.deathRound, deathTier: p.deathTier,
+        silenceThreshold: p.silenceThreshold,
         role: role,
         connected: slot ? (slot.type === "ai" || slot.type === "manager" || slot.connected !== false) : true,
         isAI: slot ? slot.type === "ai" || slot.connected === false : false,
@@ -151,6 +154,7 @@ function createRoomSystem(send, options) {
       isOwner: room.ownerId === socketId,
       players: playersPayload(room),
       lastRound: lastRound !== undefined ? lastRound : st.lastRound,
+      closeAfterGame: !!room.closeAfterGame,
       submittedSeats: Array.from(room.moves.keys()),
       adminMode: !!room.adminMode,
       adminSuper: !!room.adminSuper,
@@ -252,6 +256,53 @@ function createRoomSystem(send, options) {
     room.spectatorPause = false;
     scheduleAuto(room);
   }
+  function notifySchedule(room) {
+    room.socketIds.forEach(id=>sendTo(id,{type:"close_schedule",enabled:!!room.closeAfterGame,
+      isOwner:room.ownerId===id, spectatorMode:humanSeats(room)===0}));
+  }
+
+  function removeRoom(room) {
+    if (room.roundTimer) clearTimeout(room.roundTimer);
+    if (room.autoTimer) clearTimeout(room.autoTimer);
+    room.roundTimer=room.autoTimer=null;
+    room.socketIds.forEach(id=>bySocket.delete(id));
+    rooms.delete(room.code);
+  }
+
+  function roomMatch(room) {
+    return {
+      ...Files.match(room.state,room.initialPlayers,room.snapshots,{
+        baseline:room.roundStart, usedAdmin:room.usedAdmin
+      }),
+      room:room.code, adminMode:room.adminMode,
+      slots:room.slots.map(s=>({seat:s.seat,type:s.type,name:s.name,
+        personality:s.personality || null,connected:s.connected!==false}))
+    };
+  }
+
+  // 复用原消息中的大数组。存档不包含房间密钥、重连凭据或未揭示的行动。
+  function archiveFields(room) {
+    const {initialPlayers,snapshots,history,...archive}=roomMatch(room);
+    return {initialPlayers,snapshots,history,archive};
+  }
+
+  // 先把完整战绩和复盘交给每位在线玩家，再释放房号。
+  function finishGame(room) {
+    const st=room.state;
+    if (room.roundTimer) clearTimeout(room.roundTimer);
+    if (room.autoTimer) clearTimeout(room.autoTimer);
+    room.roundTimer=room.autoTimer=null;
+    room.adminSuper=false;
+    room.spectatorPause=false;
+    broadcast(room,{
+      type:"gameover",ruleset:st.ruleset,winner:st.winner,ranking:st.ranking,
+      players:playersPayload(room),lastRound:room.lastResult || null,
+      ...archiveFields(room),maxRounds:st.maxRounds,roomClosed:!!room.closeAfterGame,
+      slots:room.slots.map(s=>({seat:s.seat,type:s.type,name:s.name}))
+    });
+    if(room.closeAfterGame) removeRoom(room);
+  }
+
   function resolveRound(room) {
     if (room.roundTimer) {
       clearTimeout(room.roundTimer);
@@ -267,35 +318,21 @@ function createRoomSystem(send, options) {
       return room.moves.get(i) || { type: "noop" };
     });
 
+    // 刷新重连也用声明前的公开资源，避免误用结算后的背包或拳状态。
+    room.beforeRound=playersPayload(room);
+    const before=clonePlayers(st.players);
     Engine.resolveRound(st, actions);
     room.moves.clear();
     room.snapshots = room.snapshots || [];
-    room.snapshots.push({ round: st.round, players: clonePlayers(st.players) });
+    const sources=room.beforeRound.map(p=>p.isAI?"ai":"manual");
+    room.snapshots.push(Files.snapshot(st,before,room.roundStart,sources));
     const last = st.lastRound; // beginRound 会清掉 lastRound，先保存
     room.lastResult = last;
 
-    if (st.phase === "gameover") {
-      room.adminSuper = false;
-      room.spectatorPause = false;
-      broadcast(room, {
-        type: "gameover",
-        ruleset: st.ruleset,
-        winner: st.winner,
-        ranking: st.ranking,
-        players: playersPayload(room),
-        lastRound: last,
-        initialPlayers: room.initialPlayers || null,
-        snapshots: room.snapshots || [],
-        history: st.history,
-        maxRounds: st.maxRounds,
-        slots: room.slots.map(function (s) { return { seat: s.seat, type: s.type, name: s.name }; })
-      });
-      if (room.roundTimer) clearTimeout(room.roundTimer);
-      if (room.autoTimer) { clearTimeout(room.autoTimer); room.autoTimer = null; }
-      return;
-    }
+    if (st.phase === "gameover") return finishGame(room);
 
     Engine.beginRound(st);
+    room.roundStart=clonePlayers(st.players);
     broadcastRound(room, last);
     updatePacing(room);
   }
@@ -317,6 +354,8 @@ function createRoomSystem(send, options) {
     if (room.autoTimer) { clearTimeout(room.autoTimer); room.autoTimer = null; }
     room.state = Engine.createGame({ mode: "online", ruleset: room.ruleset, players: players });
     room.initialPlayers = clonePlayers(room.state.players);
+    room.roundStart = room.initialPlayers;
+    room.usedAdmin = !!room.adminMode;
     room.snapshots = [];
     room.started = true;
     room.moves = new Map();
@@ -354,27 +393,7 @@ function createRoomSystem(send, options) {
       const name = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) +
         "_" + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + ".json";
       const file = path.join(saveDir, name);
-      const data = {
-        savedAt: now.toISOString(),
-        room: room.code,
-        ruleset: room.state ? room.state.ruleset : null,
-        adminMode: room.adminMode,
-        maxRounds: room.state ? room.state.maxRounds : null,
-        winner: room.state ? room.state.winner : null,
-        ranking: room.state ? room.state.ranking : [],
-        slots: room.slots.map(function (s) {
-          return {
-            seat: s.seat, type: s.type, name: s.name,
-            personality: s.personality || null,
-            connected: s.connected !== false
-          };
-        }),
-        players: room.state ? room.state.players : [],
-        initialPlayers: room.initialPlayers || null,
-        snapshots: room.snapshots || [],
-        history: room.state ? room.state.history : []
-      };
-      fs.writeFileSync(file, JSON.stringify(data, null, 2), "utf8");
+      fs.writeFileSync(file, Files.stringify(roomMatch(room)), "utf8");
       sendTo(socketId, { type: "save_ok", file: file });
     } catch (error) {
       sendTo(socketId, { type: "error", msg: "保存失败：" + error.message });
@@ -404,6 +423,7 @@ function createRoomSystem(send, options) {
         code: code,
         ruleset: message.ruleset === "melee" ? "melee" : "standard",
         ownerId: socketId,
+        closeAfterGame:false,
         password: message.password ? String(message.password) : null,
         adminMode: false,
         adminSuper: false,
@@ -556,17 +576,20 @@ function createRoomSystem(send, options) {
           modifySkill: room.modifySkill !== false,
           adminSeats: Array.from(room.adminSeats || []),
           roles: room.slots.map(function (s) { return roleOfSlot(s); }),
-          initialPlayers: room.initialPlayers || null,
-          snapshots: room.snapshots || [],
-          history: room.state.history,
+          ...archiveFields(room),
           maxRounds: room.state.maxRounds,
           slots: room.slots.map(function (s) { return { seat: s.seat, type: s.type, name: s.name }; })
         });
       } else if (room.state) {
-        sendTo(socketId, roundStatePayload(room, slot.seat, room.lastResult || null, socketId));
+        sendTo(socketId, {...roundStatePayload(room, slot.seat, room.lastResult || null, socketId),
+          beforeRound:room.beforeRound || []});
       }
 
       broadcast(room, { type: "player_reconnected", seat: slot.seat, name: slot.name });
+      if(room.state?.phase==="choosing") {
+        updatePacing(room);
+        notifySchedule(room);
+      }
       return;
     }
 
@@ -580,9 +603,13 @@ function createRoomSystem(send, options) {
       }
       if (room.autoTimer) { clearTimeout(room.autoTimer); room.autoTimer = null; }
       room.started = false;
+      room.closeAfterGame=false;
+      room.beforeRound=null;
       room.state = null;
       room.lastResult = null;
       room.initialPlayers = null;
+      room.roundStart = null;
+      room.usedAdmin = false;
       room.snapshots = [];
       room.moves.clear();
       room.adminSeats = new Set();
@@ -609,6 +636,7 @@ function createRoomSystem(send, options) {
       }
       const enabled = !!message.enabled;
       room.adminMode = enabled;
+      if (enabled && room.started) room.usedAdmin = true;
       room.adminSuper = false;
 
       const info = bySocket.get(socketId);
@@ -904,6 +932,7 @@ function createRoomSystem(send, options) {
       if (!p) return sendTo(socketId, { type: "error", msg: "座位不存在。" });
       const hp = Math.max(0, Math.min(999, Number(message.hp) || 0));
       p.hp = hp;
+      p.maxHp = Math.max(p.maxHp, hp);
       if (hp <= 0) {
         p.alive = false;
         p.deathRound = room.state.round;
@@ -987,19 +1016,17 @@ function createRoomSystem(send, options) {
       room.state.ranking = Engine.computeRanking(room.state);
       const top = room.state.ranking.filter(function (r) { return r.rank === 1; });
       room.state.winner = top.length === 1 ? top[0].playerId : null;
-      broadcast(room, {
-        type: "gameover",
-        ruleset: room.state.ruleset,
-        winner: room.state.winner,
-        ranking: room.state.ranking,
-        players: playersPayload(room),
-        lastRound: room.lastResult || null,
-        initialPlayers: room.initialPlayers || null,
-        snapshots: room.snapshots || [],
-        history: room.state.history,
-        maxRounds: room.state.maxRounds,
-        slots: room.slots.map(function (s) { return { seat: s.seat, type: s.type, name: s.name }; })
-      });
+      return finishGame(room);
+    }
+
+    if (type === "schedule_close") {
+      const room=roomOf(socketId);
+      if (!room || room.ownerId!==socketId || !room.started || room.state?.phase!=="choosing" ||
+          typeof message.enabled!=="boolean") {
+        return sendTo(socketId,{type:"error",msg:"只有对局中的房主可以安排局末关房。"});
+      }
+      room.closeAfterGame=message.enabled;
+      notifySchedule(room);
       return;
     }
 
@@ -1008,11 +1035,8 @@ function createRoomSystem(send, options) {
       if (!room || room.ownerId !== socketId) {
         return sendTo(socketId, { type: "error", msg: "只有房主可以关闭房间。" });
       }
-      if (room.roundTimer) { clearTimeout(room.roundTimer); room.roundTimer = null; }
-      if (room.autoTimer) { clearTimeout(room.autoTimer); room.autoTimer = null; }
       broadcast(room, { type: "room_closed" });
-      room.socketIds.forEach(function (id) { bySocket.delete(id); });
-      rooms.delete(room.code);
+      removeRoom(room);
       return;
     }
 
@@ -1125,6 +1149,7 @@ function createRoomSystem(send, options) {
         if (next) room.ownerId = next.socketId;
       }
 
+      if (room.state.phase==="choosing") notifySchedule(room);
       // 没有存活真人：有观众就暂停等 next_round；完全没人再自动推进
       if (humanSeats(room) === 0) {
         if (room.socketIds.size === 0) resolveRound(room);

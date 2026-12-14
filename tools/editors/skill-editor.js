@@ -38,6 +38,43 @@
     select.value = data.categories.find(group => group.skills.includes(selected)).id;
   }
 
+  function moveSkill(id, target, before) {
+    const old = data.categories.find(group => group.skills.includes(id));
+    old.skills.splice(old.skills.indexOf(id), 1);
+    const index = before ? target.skills.indexOf(before) : target.skills.length;
+    target.skills.splice(index, 0, id);
+    render();
+  }
+
+  function nameOf(id) { return data.skills[id].name ?? actions[id]?.name ?? id; }
+
+  const expanded = new Set();
+  function categorySettings(group) {
+    const panel = $("categorySettings").content.firstElementChild.cloneNode(true);
+    const visible = panel.querySelector("[name=rulebook]");
+    const showBrief = panel.querySelector("[name=showBrief]");
+    const brief = panel.querySelector("textarea");
+    const summary = panel.querySelector("summary");
+    function refresh() {
+      showBrief.disabled = !visible.checked;
+      summary.textContent = "类别简介与规则页设置" + (visible.checked ? "" : "（整类已隐藏）");
+    }
+    panel.open = expanded.has(group.id);
+    panel.ontoggle = () => {
+      if (!panel.isConnected) return;
+      if (panel.open) expanded.add(group.id);
+      else expanded.delete(group.id);
+    };
+    visible.checked = group.rulebook ?? true;
+    showBrief.checked = group.showBrief ?? false;
+    brief.value = group.brief ?? "";
+    visible.onchange = () => { group.rulebook = visible.checked; refresh(); };
+    showBrief.onchange = () => { group.showBrief = showBrief.checked; };
+    brief.oninput = () => { group.brief = brief.value; };
+    refresh();
+    return panel;
+  }
+
   function render() {
     const list = $("editorList");
     list.replaceChildren();
@@ -54,57 +91,78 @@
       };
       header.append(input);
       appendArrows(header, data.categories, index, group.name + "类别");
-      section.append(header);
+      window.bindEditorRow(header, group, from => moveSkill(from, group), false);
+      section.append(header, categorySettings(group));
 
       group.skills.forEach((id, skillIndex) => {
-        const name = actions[id].name;
+        const name = nameOf(id);
         const row = document.createElement("div");
         row.className = "editor-line";
         const pick = button(name, name, () => {
           selected = id;
           render();
-          $("skillKey").focus();
+          $("skillEmoji").focus();
         }, "ghost-btn editor-pick");
         pick.setAttribute("aria-pressed", String(selected === id));
         row.append(pick);
         appendArrows(row, group.skills, skillIndex, name);
+        window.bindEditorRow(row, id, (from, after) => {
+          const destination = group.skills.filter(skillId => skillId !== from);
+          const before = destination[destination.indexOf(id) + Number(after)];
+          moveSkill(from, group, before);
+        });
         section.append(row);
       });
       list.append(section);
     });
     updateCategoryOptions();
     const skill = data.skills[selected];
-    $("skillName").textContent = actions[selected].name;
-    $("skillKey").value = skill.key;
+    $("skillName").textContent = nameOf(selected);
+    $("skillEmoji").value = skill.emoji;
     $("skillBrief").value = skill.brief;
     $("skillDescription").value = skill.description;
     $("noteEnabled").checked = Boolean(skill.note.trim());
     $("skillNote").hidden = !$("noteEnabled").checked;
     $("skillNote").value = skill.note;
+    $("skillRulebook").checked = skill.rulebook;
+    $("skillRulebook").disabled = !Object.hasOwn(actions, selected);
+    $("skillHotkey").checked = skill.hotkey;
     $("editorDetail").hidden = false;
     $("saveBtn").disabled = false;
+    $("addCategory").disabled = false;
   }
 
   function open(source) {
     data = catalog.validate(source);
+    expanded.clear();
+    catalog.setCatalog(data);
+    for (const [id, skill] of Object.entries(data.skills)) {
+      const defaults = catalog.getSkill(id);
+      delete skill.key;
+      skill.emoji ??= defaults.emoji;
+      skill.rulebook ??= defaults.rulebook;
+      skill.hotkey ??= defaults.hotkey;
+    }
     selected = data.categories.flatMap(group => group.skills)[0];
     render();
     $("editorStatus").textContent = "保存时请选择游戏目录中的 " + path + "。";
   }
 
   $("skillCategory").onchange = function () {
-    const old = data.categories.find(group => group.skills.includes(selected));
-    old.skills.splice(old.skills.indexOf(selected), 1);
-    data.categories.find(group => group.id === this.value).skills.push(selected);
+    moveSkill(selected, data.categories.find(group => group.id === this.value));
+  };
+  $("addCategory").onclick = () => {
+    let number = 1;
+    while (data.categories.some(group => group.id === "category-" + number)) number++;
+    data.categories.push({ id: "category-" + number, name: "新类别 " + number, skills: [] });
     render();
+    $("editorList").lastElementChild.querySelector("input").focus();
   };
-  $("skillKey").oninput = function () {
-    this.value = this.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 1);
-    data.skills[selected].key = this.value;
-  };
-  for (const [id, field] of [["skillBrief", "brief"], ["skillDescription", "description"], ["skillNote", "note"]]) {
+  for (const [id, field] of [["skillEmoji", "emoji"], ["skillBrief", "brief"], ["skillDescription", "description"], ["skillNote", "note"]]) {
     $(id).oninput = function () { data.skills[selected][field] = this.value; };
   }
+  $("skillRulebook").onchange = function () { data.skills[selected].rulebook = this.checked; };
+  $("skillHotkey").onchange = function () { data.skills[selected].hotkey = this.checked; };
   $("noteEnabled").onchange = function () {
     const input = $("skillNote");
     input.hidden = !this.checked;

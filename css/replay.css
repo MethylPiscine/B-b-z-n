@@ -1,0 +1,79 @@
+#replayOverlay { z-index: 220; padding: 12px; grid-template-columns: minmax(0,1fr); }
+#replayOverlay .replay-card {
+  width: min(1110px,100%); max-height: calc(100dvh - 24px);
+  padding: 18px 22px; overscroll-behavior: contain; font-size: 14px;
+}
+.rp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#replayTitle { font-size: 20px; margin: 0 auto 0 0; overflow-wrap: anywhere; }
+#replayMsg:not(:empty) { margin-top: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.rp-row :is(button,select) {
+  height: 36px; padding: 0 12px; font: inherit; font-weight: 600;
+  min-width: 0; border-radius: 10px; cursor: pointer;
+}
+.rp-row :is(button:not(.primary-btn),select), #replayActions button {
+  border: 1px solid var(--line); color: var(--ink); background: var(--card);
+}
+#replayOverlay button:disabled { opacity: .42; cursor: default; }
+.rp-row button:not(:disabled):hover, #replayActions button:hover { border-color: var(--teal); }
+.rp-time { margin: 14px 0; padding-block: 10px; border-block: 1px solid var(--line); }
+#replaySlider { flex: 1 0 112px; accent-color: var(--teal); cursor: pointer; }
+#replayProgress { font-variant-numeric: tabular-nums; }
+.rp-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(310px,34%); gap: 20px; }
+.rp-stage, .rp-side { min-width: 0; }
+.rp-stage-head, .rp-side .rp-row { justify-content: space-between; }
+#replayPhase { color: var(--red-dark); font-weight: bold; }
+#replayBoard { margin: 8px auto 12px; min-height: clamp(360px,48vh,490px); }
+#replayBoard[data-seats="2"] { min-height: clamp(220px,36vh,380px); }
+#replayBoard:is([data-seats="6"],[data-seats="7"],[data-seats="8"]) { min-height: 480px; }
+#replayBoard .circle-node { cursor: pointer; width: 112px; }
+#replayBoard .circle-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+#replayBoard .circle-node-hp .hex-hp-value { font-size: 22px; fill: white; stroke: var(--ink); stroke-width: 2px; paint-order: stroke; }
+#replayBoard .circle-node-hp .hex-hp { width: 40px; height: 40px; }
+#replayBoard .fist-none, #replayBoard .temporary-badge:empty { visibility: hidden; }
+#replayBar,.rp-steps { justify-content: center; margin-top: 8px; }
+#replayPlayBtn { min-width: 94px; }
+#replayStep { width: min(46%,260px); }
+#replayHint { margin: 8px 0 0; text-align: center; font-size: 12px; color: var(--ink-soft); }
+.rp-side { display: flex; flex-direction: column; gap: 9px; overflow-wrap: anywhere; }
+#replaySeat { max-width: 158px; }
+#replayReveal { accent-color: var(--teal); vertical-align: middle; }
+#replayStats { padding: 10px 12px; border-radius: 12px; background: var(--teal-soft); line-height: 1.6; }
+#replayStats div, #replayMods, #replayLogTag { font-size: 12px; color: var(--ink-soft); }
+#replayMods summary { cursor: pointer; }
+#replayActions { display: grid; gap: 3px; }
+#replayActions button {
+  display: grid; grid-template-columns: 37% 1fr auto; align-items: center;
+  text-align: left; padding: 6px 9px; border-radius: 9px; cursor: pointer; font-size: 13px;
+}
+#replayActions span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#replayActions button[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-soft); }
+#replayLog { background: var(--card); padding: 10px; border-radius: 12px; max-height: 210px; min-height: 64px; overflow: auto; }
+#replayResult { padding: 10px 12px; background: var(--gold-soft); border-radius: 12px; line-height: 1.6; }
+@media (max-width: 920px) {
+  .rp-layout { grid-template-columns: minmax(0,1fr); }
+  #replayOverlay .replay-card { padding: 12px; }
+  #replayBoard .circle-node { width: 100px; }
+}
+@media (max-width: 550px) {
+  #replayOverlay { padding: 4px; font-size: 13px; }
+  #replayOverlay .replay-card { padding: 10px; max-height: calc(100dvh - 8px); font-size: 13px; }
+  #replayTitle { width: 100%; font-size: 17px; }
+  .rp-row { gap: 5px; }
+  .rp-row :is(button,select) { padding-inline: 7px; }
+  #replayRound, #replayStep { flex: 1; width: 0; }
+  #replaySlider { flex-basis: 72%; }
+  #replayBoard .circle-node { width: 78px; }
+  #replayBoard .circle-avatar { width: 48px; height: 48px; }
+  #replayBoard .circle-node-hp { right: -3px; top: -13px; }
+  #replayBoard .circle-node-hp .hex-hp { width: 32px; height: 32px; }
+  #replayBoard { min-height: 320px; }
+  #replayBoard:is([data-seats="6"],[data-seats="7"],[data-seats="8"]) { min-height: 416px; }
+}
+
+.rp-take { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rp-take .rp-row { justify-content: center; }
+#replayTakeover { background: var(--teal-soft); border-color: var(--teal); }
+#replayTakeHint { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--ink-soft); }
+@media (max-width: 550px) {
+  .rp-take .rp-row :is(button,select) { padding-inline: 5px; }
+}

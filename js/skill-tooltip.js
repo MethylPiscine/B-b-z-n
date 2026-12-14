@@ -7,34 +7,6 @@
 (function (root) {
   "use strict";
 
-  const EMOJI = {
-    zan: "🤝",
-    zan10: "👏",
-    zanInf: "👏",
-    fireball: "👐",
-    dian: "☝",
-    defense: "🙅",
-    wave: "🙏",
-    xiwang: "🙏",
-    absorb: "🫳",
-    qiang: "👉",
-    reflect: "🤷",
-    dao: "👋",
-    gaofang: "🙆",
-    sheshen: "🧏",
-    dodge: "👇",
-    selfdestruct: "💁",
-    haixiao: "🌊",
-    nuke: "🚀",
-    chui: "🔨",
-    closure: "🧱",
-    barrier: "🔒",
-    taunt: "🙌",
-    buyFist: "✊",
-    chargeFist: "💪",
-    punch: "👊"
-  };
-
   let tip = null;
   let currentCard = null;
   let hideTimer = null;
@@ -88,11 +60,11 @@
     const custom = root.BoBoZanSkills?.getSkill(type);
     const brief = custom?.brief ?? data.brief;
     const desc = custom?.desc ?? data.desc;
-    const emoji = EMOJI[type] || "";
+    const emoji = custom?.emoji || "";
     const cost = data.cost === 0 ? "免费" : data.cost + " 攒";
     tip.innerHTML =
       '<div class="skill-tooltip-head">' +
-        (emoji ? '<span class="skill-tooltip-icon">' + emoji + "</span>" : "") +
+        (emoji ? '<span class="skill-tooltip-icon">' + escapeHtml(emoji) + "</span>" : "") +
         "<strong>" + escapeHtml(data.name) + "</strong>" +
         '<span class="skill-tooltip-cost">' + cost + "</span>" +
       "</div>" +
@@ -120,7 +92,36 @@
     hideTimer = setTimeout(hide, 80);
   }
 
+  function attachHold(card, data) {
+    let timer, held = false;
+    const release = () => {
+      clearTimeout(timer);
+      if (currentCard === card) hide();
+    };
+    card.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      held = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!card.isConnected) return;
+        held = true;
+        show(card, data);
+      }, 450);
+    });
+    for (const name of ["pointerup", "pointerleave", "pointercancel", "lostpointercapture"]) {
+      card.addEventListener(name, release);
+    }
+    card.addEventListener("contextmenu", event => event.preventDefault());
+    card.addEventListener("click", event => {
+      if (!held) return;
+      held = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+  }
+
   function attach(card, data) {
+    if (card.classList.contains("touch-key")) return attachHold(card, data);
     if (!card || !data) return;
     card.addEventListener("mouseenter", function () { show(card, data); });
     card.addEventListener("focus", function () { show(card, data); });

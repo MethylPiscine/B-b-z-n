@@ -75,8 +75,28 @@ for (const ruleset of ["standard","melee"]) {
     }),/策略版本/);
     if (ruleset === "standard") {
       assert.throws(() => Table.importEntries({
+        ...meta, version:3, rulesVersion:"2026-12-12", fields:meta.fields+",remaining", entries:[]
+      }),/策略版本/);
+      assert.throws(() => Table.importEntries({
         ...meta, version:3, rulesVersion:"2026-12-09", fields:meta.fields+",remaining", entries:[]
       }),/策略版本/);
     }
   });
 }
+
+test("ver0.20 双人策略不匹配超出训练血量或自定义沉默阈值", () => {
+  const table = Table.createTable();
+  const standard = Engine.createGame({ruleset:"standard"});
+  const options = Engine.getLegalActions(standard,"p1");
+  const data = {
+    ...table.metadata("standard"),
+    entries:[{key:table.stateKey(standard,0),avg:options.map(() => 1/options.length)}]
+  };
+  table.importEntries(data);
+  assert.ok(table.lookup(standard,"p1"));
+  standard.players[1].hp = 7;
+  assert.equal(table.lookup(standard,"p1"),null);
+  standard.players[1].hp = 6;
+  standard.players[1].silenceThreshold = 5;
+  assert.equal(table.lookup(standard,"p1"),null);
+});

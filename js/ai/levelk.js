@@ -38,6 +38,7 @@
     return {
       version: state.version,
       mode: state.mode,
+      ruleset: state.ruleset,
       round: state.round,
       phase: state.phase,
       players: state.players.map(function (p) { return Object.assign({}, p); }),
@@ -45,6 +46,7 @@
       lastRound: state.lastRound,
       winner: state.winner,
       ranking: (state.ranking || []).slice(),
+      maxZan: state.maxZan,
       maxRounds: state.maxRounds
     };
   }

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>波波攒随机文案编辑</title>
+  <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="editor.css">
+  <style>
+    .slogan-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .slogan-toolbar [aria-pressed="true"], .range-toggle[aria-pressed="true"] {
+      border-color: var(--red); background: var(--red-soft); color: var(--red-dark);
+    }
+    .slogan-entry { display: block; width: 100%; margin: 6px 0; }
+    .slogan-entry strong, .slogan-entry small { display: block; overflow-wrap: anywhere; }
+    .slogan-entry small { color: var(--ink-soft); margin-top: 3px; }
+    .slogan-preview { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: var(--paper); border-radius: 8px; }
+    .slogan-ranges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+    .slogan-ranges fieldset { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+    .range-values { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .range-values input, #sloganWeight { width: 100%; margin-top: 4px; }
+    #sloganWeight { max-width: 96px; }
+    @media (max-width: 430px) { .slogan-ranges { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body class="developer-editor">
+  <main>
+    <header class="editor-top">
+      <h1>随机文案编辑</h1>
+      <a class="ghost-btn" href="../../index.html">返回游戏</a>
+      <button class="ghost-btn" id="importBtn" type="button">导入 JSON</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+      <button class="primary-btn" id="saveBtn" type="button" disabled>保存 JSON</button>
+    </header>
+    <div class="slogan-toolbar" role="group" aria-label="文案位置">
+      <button class="ghost-btn" type="button" data-pool="home" aria-pressed="false">首页</button>
+      <button class="ghost-btn" type="button" data-pool="reveal" aria-pressed="true">回合揭晓</button>
+    </div>
+    <p class="editor-status" id="editorStatus" role="status">正在读取文案…</p>
+    <div class="editor-layout">
+      <section class="panel editor-list" aria-label="文案列表">
+        <div class="slogan-toolbar">
+          <button class="ghost-btn" id="newBtn" type="button" disabled>新增</button>
+          <button class="ghost-btn" id="undoBtn" type="button" disabled>撤销删除</button>
+        </div>
+        <div id="sloganList"></div>
+      </section>
+      <section class="panel editor-detail" id="sloganDetail" hidden>
+        <h2 id="sloganHeading"></h2>
+        <label>文案<textarea id="sloganText" rows="3" required></textarea></label>
+        <p id="homeHint">首页支持用 &lt;del&gt;文字&lt;/del&gt; 显示删除线。</p>
+        <label>权重 <input id="sloganWeight" type="number" min="0" step="any" required></label>
+        <p>权重为 0 时停用。</p>
+        <div class="slogan-ranges" id="ranges"></div>
+        <p id="sloganPreview" class="slogan-preview" aria-label="文案预览"></p>
+        <div class="slogan-toolbar">
+          <button class="ghost-btn" id="copyBtn" type="button">复制这条</button>
+          <button class="ghost-btn danger-btn" id="deleteBtn" type="button">删除这条</button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="../../js/reveal-slogans.js"></script>
+  <script src="row-drag.js"></script>
+  <script src="slogan-editor.js"></script>
+</body>
+</html>

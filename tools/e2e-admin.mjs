@@ -20,7 +20,7 @@ function ok(name, condition, detail) {
   console.log((condition ? "  PASS " : "  FAIL ") + name + (detail ? "  (" + detail + ")" : ""));
 }
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, channel: process.env.BROWSER_CHANNEL || undefined });
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const page = await context.newPage();
 page.on("dialog", function (dialog) { dialog.accept(); });
@@ -48,7 +48,7 @@ try {
 
   await page.click("#startBtn");
   await page.waitForSelector("#gameScreen:not([hidden])", { timeout: 5000 });
-  await page.waitForSelector("#onlineArena .player-card", { timeout: 5000 });
+  await page.waitForSelector("#onlineArena .circle-node", { timeout: 5000 });
   const gridText = await page.textContent("#onlineActionGrid");
   ok("防御行显示封闭/结界", gridText.indexOf("封闭") >= 0 && gridText.indexOf("结界") >= 0);
   const rowLabels = await page.locator("#onlineActionGrid .action-row-label").allTextContents();
@@ -60,15 +60,15 @@ try {
   ok("管理员面板出现", true);
   ok("2×2 四个 Off/On 按钮", await page.locator("#adminToggleGrid [data-mod]").count() === 4);
 
-  const cards = page.locator("#onlineArena .player-card");
-  ok("房主卡片有管理角色环", await cards.nth(0).evaluate(function (el) {
+  const cards = page.locator("#onlineArena .circle-node");
+  ok("房主头像有管理角色环", await cards.nth(0).evaluate(function (el) {
     return el.classList.contains("role-manager");
   }));
-  ok("机器卡片有机器角色环", await cards.nth(1).evaluate(function (el) {
+  ok("机器头像有机器角色环", await cards.nth(1).evaluate(function (el) {
     return el.classList.contains("role-machine");
   }));
 
-  const avatars = page.locator("#onlineArena .player-card .avatar");
+  const avatars = page.locator("#onlineArena .circle-node .circle-avatar");
   await avatars.nth(1).click({ button: "right" });
   await page.waitForSelector("#adminContextMenu", { timeout: 5000 });
   const menuText = await page.textContent("#adminContextMenu");
@@ -80,7 +80,7 @@ try {
   await avatars.nth(1).click();
   await page.keyboard.up("Shift");
   await page.waitForFunction(function () {
-    const el = document.querySelectorAll("#onlineArena .player-card")[1];
+    const el = document.querySelectorAll("#onlineArena .circle-node")[1];
     return el && el.classList.contains("role-manager");
   }, null, { timeout: 5000 });
   ok("Shift+左键把机器切换为管理", true);
@@ -89,7 +89,8 @@ try {
   await page.waitForSelector("#adminContextMenu", { timeout: 5000 });
   await page.click('#adminContextMenu [data-role="skill"]');
   await page.waitForSelector("#adminSkillPicker", { timeout: 5000 });
-  ok("技能小窗四行分类", await page.locator("#adminSkillPicker .skill-group").count() === 4);
+  const skillGroups = await page.locator("#adminSkillPicker .skill-group-label").allTextContents();
+  ok("技能小窗分类与选招区一致", skillGroups.join("|") === rowLabels.join("|"));
   const pickerText = await page.textContent("#adminSkillPicker");
   ok("技能小窗包含封闭/结界", pickerText.indexOf("封闭") >= 0 && pickerText.indexOf("结界") >= 0);
   await page.locator('#adminSkillPicker .skill-chip[data-type="zan"]').hover();
@@ -102,19 +103,20 @@ try {
   await page.waitForSelector("#adminSuperTag:not([hidden])", { timeout: 5000 });
   ok("SUPER 序列进入超级管理员", true);
 
-  // 复盘：回到连接页，上传示例 JSON 并翻页
-  await page.goto(BASE + "/online.html", { waitUntil: "networkidle" });
-  await page.click("#openReplayBtn");
-  await page.setInputFiles("#replayFile", path.join(process.cwd(), "test", "fixtures", "replay-sample.json"));
-  await page.waitForSelector("#replayOverlay:not([hidden])", { timeout: 5000 });
-  ok("上传 JSON 打开复盘", true);
-  const progress1 = (await page.textContent("#replayProgress") || "").trim();
+  // 原标签页刷新会自动重连，在独立标签页上传旧存档。
+  const replay = await context.newPage();
+  await replay.goto(BASE + "/online.html", { waitUntil: "networkidle" });
+  await replay.click("#openReplayBtn");
+  await replay.setInputFiles("#replayFile", path.join(process.cwd(), "test", "fixtures", "replay-sample.json"));
+  await replay.waitForSelector("#replayBoard .circle-avatar", { timeout: 5000 });
+  ok("上传 JSON 打开圆桌复盘", true);
+  const progress1 = (await replay.textContent("#replayProgress") || "").trim();
   ok("复盘从开局帧开始", progress1 === "1 / 3", progress1);
-  await page.click("#replayNextBtn");
-  const progress2 = (await page.textContent("#replayProgress") || "").trim();
+  await replay.click("#replayNextBtn");
+  const progress2 = (await replay.textContent("#replayProgress") || "").trim();
   ok("复盘下一回合", progress2 === "2 / 3", progress2);
-  await page.click("#replayCloseBtn");
-  ok("复盘可关闭", true);
+  await replay.click("#replayCloseBtn");
+  ok("复盘可关闭", await replay.locator("#replayOverlay").isHidden());
 } catch (error) {
   console.error("E2E 失败:", error);
   results.push({ name: "unexpected", ok: false, detail: String(error && error.message || error) });

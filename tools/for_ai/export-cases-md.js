@@ -2,7 +2,7 @@
  * 导出 cases.strategy 使用的案例库为 Markdown。
  *
  * 用法：
- *   node tools/export-cases-md.js
+ *   node tools/for_ai/export-cases-md.js
  *
  * 输出：
  *   xjy2020's Workshop/策略调试/案例库_cases.md
@@ -18,10 +18,10 @@ process.env.BOBOZAN_CASES = "1";
 
 const path = require("node:path");
 const fs = require("node:fs");
-const Cases = require("../js/ai/cases.js");
-const Engine = require("../js/engine.js");
+const Cases = require("../../js/ai/cases.js");
+const Engine = require("../../js/engine.js");
 
-const OUT_DIR = path.join(__dirname, "..", "xjy2020's Workshop", "策略调试");
+const OUT_DIR = path.join(__dirname, "..", "..", "xjy2020's Workshop", "策略调试");
 const OUT = path.join(OUT_DIR, "案例库_cases.md");
 
 function actionName(type) {
@@ -175,7 +175,7 @@ lines.push("");
 lines.push("- 这份文件是“当前运行时案例库”的快照，不是训练日志；");
 lines.push("- `collect:*` 的标签来自离线教师（终局规则 / 双人搜索 / CFR），教师也会犯错；");
 lines.push("- 破绽期 noop 案例要特别小心：k-NN 可能把它匹配到非破绽局面，导致 AI 空转；");
-lines.push("- 修改案例库后重新运行 `node tools/collect-cases.js ...` 或 `node tools/export-cases-md.js`。");
+lines.push("- 修改案例库后重新运行 `node tools/for_ai/collect-cases.js ...` 或 `node tools/for_ai/export-cases-md.js`。");
 lines.push("");
 
 fs.mkdirSync(OUT_DIR, { recursive: true });

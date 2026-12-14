@@ -45,6 +45,7 @@ if (-not $NoTests) {
     test/rule-update.test.js `
     test/weighted.test.js `
     test/table.test.js `
+    test/game-files.test.js `
     test/ui-dom.test.js
   if ($LASTEXITCODE -ne 0) {
     throw "tests failed"

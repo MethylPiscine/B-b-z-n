@@ -46,6 +46,7 @@
       lastRound: state.lastRound,
       winner: state.winner,
       ranking: (state.ranking || []).slice(),
+      maxZan: state.maxZan,
       maxRounds: state.maxRounds
     };
   }

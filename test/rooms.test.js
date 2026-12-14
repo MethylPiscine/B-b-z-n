@@ -52,6 +52,7 @@ for (const [ruleset, cap] of [["standard", 25], ["melee", 6]]) {
     sys.handle(rejoined, { type: "reconnect", code, token: joined.token });
     assert.equal(lastFor(rejoined, "round_state").ruleset, ruleset);
     sys.handle(owner, { type: "admin_mode", enabled: true });
+    sys.handle(owner, { type: "admin_set_zan", seat: 0, zan: 2 });
     sys.handle(owner, { type: "admin_set_zan", seat: 0, zan: 99 });
     assert.equal(lastFor(rejoined, "round_state").players[0].zan, cap);
     for (let round = 1; round <= 25; round++) {
@@ -61,6 +62,13 @@ for (const [ruleset, cap] of [["standard", 25], ["melee", 6]]) {
     }
     const result = lastFor(rejoined, "gameover");
     assert.equal(result.history.length, 25);
+    const {archive,initialPlayers,snapshots,history}=result;
+    const saved=require("../js/game-files.js").readMatch({...archive,initialPlayers,snapshots,history});
+    assert.equal(saved.usedAdmin,true);
+    assert.equal(saved.snapshots[0].before[0].zan,cap);
+    assert.deepEqual(saved.snapshots[0].changes,[{playerId:"p1",field:"zan",before:0,after:cap}]);
+    assert.deepEqual(saved.snapshots[1].changes,[]);
+    assert.ok(!JSON.stringify(saved).includes(ownerToken));
     assert.equal(result.winner, "p1");
     assert.deepEqual(result.ranking.map(row => row.rank), [1, 2]);
     sys.onDisconnect(owner);
@@ -68,6 +76,8 @@ for (const [ruleset, cap] of [["standard", 25], ["melee", 6]]) {
     sys.handle(returningOwner, { type: "reconnect", code, token: ownerToken });
     assert.equal(lastFor(returningOwner, "gameover").isOwner, true);
     assert.equal(lastFor(returningOwner, "gameover").ruleset, ruleset);
+    assert.equal(result.history[24].events.at(-1).reason, "limit");
+    assert.deepEqual(lastFor(returningOwner, "gameover").history, result.history);
     sys.handle(returningOwner, { type: "restart" });
     assert.equal(lastFor(rejoined, "room_state").ruleset, ruleset);
     sys.handle(returningOwner, { type: "start" });
@@ -286,6 +296,8 @@ test("游戏中断线后可以用 token 重连回原座位", function () {
   const resumed = t.lastFor(p2b, "round_state");
   assert.ok(resumed, "重连后应收到当前回合状态");
   assert.equal(resumed.seat, 2);
+  assert.equal(resumed.lastRound.eventsVersion, 1);
+  assert.deepEqual(resumed.lastRound.events, round.lastRound.events);
   assert.equal(resumed.players[2].connected, true);
   assert.equal(resumed.players[2].isAI, false);
 
@@ -517,9 +529,17 @@ test("普通成员也可以随时保存对局", function () {
   sys.handle(owner, { type: "start" });
   sys._clearTimers();
 
+  sys.handle(owner,{type:"admin_mode",enabled:true});
+  for(const hp of [4,3,5]) sys.handle(owner,{type:"admin_set_hp",seat:0,hp});
+  sys.handle(owner,{type:"move",action:{type:"selfdestruct"}});
   sys.handle(p2, { type: "save_game" });
   const ok = t.sent("save_ok").pop();
   assert.ok(ok && fs.existsSync(ok.file), "普通成员也能保存");
+  const raw=fs.readFileSync(ok.file,"utf8");
+  const file=require("../js/game-files.js").readMatch(raw);
+  assert.deepEqual(file.currentChanges,[{playerId:"p1",field:"hp",before:6,after:5}]);
+  assert.equal(file.players[0].hp,5);
+  assert.ok(!raw.includes("selfdestruct") && !raw.includes(state.token));
   t.sys._clearTimers();
 });
 
@@ -931,4 +951,68 @@ test("观看模式：房主可以强制结束本局", function (testContext) {
   assert.ok(Array.isArray(over.snapshots));
 
   t.sys._clearTimers();
+});
+
+test("局末关房：只有房主可预约，房主先离开也保留安排，发完战绩再释放房号", t=>{
+  const {sys,lastFor,sent}=makeSystem();
+  t.after(()=>sys._clearTimers());
+  sys.handle(owner,{type:"create",name:"甲"});
+  const {code}=lastFor(owner,"room_state");
+  for(const id of [p2,"s3"]) {
+    sys.handle(owner,{type:"add_slot",slotType:"player"});
+    sys.handle(id,{type:"join",code,name:id});
+  }
+  sys.handle(owner,{type:"start"});
+  for(const id of [owner,p2,"s3"]) sys.handle(id,{type:"move",action:{type:id===owner?"selfdestruct":"defense"}});
+  const view=lastFor(owner,"round_state");
+  assert.equal(view.players[0].deathRound,1);
+  assert.equal(view.players[0].deathTier,3);
+  sys.handle(p2,{type:"schedule_close",enabled:true});
+  assert.match(lastFor(p2,"error").msg,/房主/);
+  sys.handle(owner,{type:"schedule_close",enabled:true});
+  sys.handle(owner,{type:"schedule_close",enabled:false});
+  assert.equal(lastFor(owner,"close_schedule").enabled,false);
+  sys.handle(owner,{type:"schedule_close",enabled:true});
+  sys.handle(owner,{type:"leave"});
+  assert.equal(lastFor(p2,"close_schedule").isOwner,true);
+  assert.equal(sys.rooms.get(code).closeAfterGame,true);
+  sys.handle(p2,{type:"move",action:{type:"selfdestruct"}});
+  sys.handle("s3",{type:"move",action:{type:"defense"}});
+  for(const id of [p2,"s3"]) {
+    const final=lastFor(id,"gameover");
+    assert.equal(final.roomClosed,true);
+    assert.equal(final.ranking.find(r=>r.playerId===view.players[0].id).rank,3);
+    assert.equal(final.history.length,2);
+    assert.equal(final.snapshots.length,2);
+  }
+  assert.equal(sent("room_closed").length,0);
+  assert.equal(sys.rooms.has(code),false);
+  sys.handle(p2,{type:"create",code,name:"乙"});
+  assert.ok(sys.rooms.has(code));
+});
+
+test("局末关房：阵亡者刷新恢复观战名次与原始背包，正常关房未预约时可重开",t=>{
+  const {sys,lastFor}=makeSystem();
+  t.after(()=>sys._clearTimers());
+  t.mock.method(AI,"choose",()=>({type:"defense"}));
+  sys.handle(owner,{type:"create",name:"甲"});
+  const {code}=lastFor(owner,"room_state");
+  sys.handle(owner,{type:"add_slot",slotType:"player"});
+  sys.handle(owner,{type:"add_slot",slotType:"ai"});
+  sys.handle(p2,{type:"join",code,name:"乙"});
+  const token=lastFor(p2,"room_state").token;
+  sys.handle(owner,{type:"start"});
+  sys.rooms.get(code).state.players[0].temporarySkill="reflect";
+  sys.handle(owner,{type:"move",action:{type:"useTemporary"}});
+  sys.handle(p2,{type:"move",action:{type:"selfdestruct"}});
+  sys.onDisconnect(p2);
+  sys.handle("returning",{type:"reconnect",token,code});
+  const view=lastFor("returning","round_state");
+  assert.equal(view.players[1].deathTier,3);
+  assert.equal(view.beforeRound[0].temporarySkill,"reflect");
+  assert.equal(view.players[0].temporarySkill,null);
+  sys.handle(owner,{type:"end_game"});
+  assert.equal(lastFor("returning","gameover").roomClosed,false);
+  sys.handle(owner,{type:"restart"});
+  assert.equal(sys.rooms.get(code).beforeRound,null);
 });

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>波波攒快捷键编辑</title>
+  <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="hotkey-editor.css">
+</head>
+<body class="developer-editor">
+  <main>
+    <header class="editor-top">
+      <h1>快捷键编辑</h1>
+      <a class="ghost-btn" href="skill-editor.html">技能资料</a>
+      <a class="ghost-btn" href="../../index.html">返回游戏</a>
+      <button class="ghost-btn" id="importBtn" type="button">导入 JSON</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+      <button class="primary-btn" id="saveBtn" type="button" disabled>保存 JSON</button>
+    </header>
+    <div class="hotkey-modes" role="group" aria-label="编辑方式">
+      <button class="ghost-btn" type="button" data-view="visual" aria-pressed="true">可视化键盘</button>
+      <button class="ghost-btn" type="button" data-view="table" aria-pressed="false">表格编辑</button>
+      <button class="ghost-btn" id="undoBtn" type="button" title="Ctrl+Z" disabled>撤销</button>
+      <button class="ghost-btn" id="redoBtn" type="button" title="Ctrl+Y" disabled>重做</button>
+      <button class="ghost-btn danger-btn" id="clearAllBtn" type="button" disabled>清空全部</button>
+    </div>
+    <p class="editor-status" id="status" role="status">正在读取技能与按键…</p>
+    <section id="visual" class="hotkey-layout" hidden>
+      <div class="panel hotkey-work">
+        <div id="skillTray" class="hotkey-tray" aria-label="技能卡"></div>
+        <div id="keyboard" aria-label="快捷键键盘"></div>
+        <div class="editor-top">
+          <button class="ghost-btn" id="clearBtn" type="button" disabled>取消选中技能的绑定</button>
+          <small>单击看介绍。双击或按已绑定的键拿起，单击或按目标键放下。同键放回，Esc 取消。也可拖放，右键解绑。</small>
+        </div>
+      </div>
+      <aside class="panel hotkey-detail" aria-label="技能详情">
+        <h2 id="detailName">技能详情</h2>
+        <p id="detailGroup"></p>
+        <div id="detailDesc">悬浮或选中技能后查看。</div>
+      </aside>
+    </section>
+    <section id="table" hidden>
+      <table class="rule-table hotkey-table">
+        <thead><tr><th>技能</th><th>详细介绍</th><th>按键</th></tr></thead>
+        <tbody id="bindingRows"></tbody>
+      </table>
+    </section>
+  </main>
+  <script src="../../js/engine.js"></script>
+  <script src="../../js/skill-catalog.js"></script>
+  <script src="../../js/hotkeys.js"></script>
+  <script src="hotkey-editor.js"></script>
+</body>
+</html>

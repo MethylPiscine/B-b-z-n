@@ -1,10 +1,11 @@
 /*
- * 波波攒 · 页面交互（支持 2–4 人）
+ * 波波攒 · 页面交互（测试模式支持 2–8 人）
  */
 (function () {
   "use strict";
 
   const Engine = window.BoBoZan;
+  const Files = window.BoBoZanFiles;
   const AI = window.BoBoZanAI;
   const Skills = window.BoBoZanSkills;
   if (!Engine || !AI) {
@@ -15,50 +16,15 @@
   // 2 人局优先使用训练策略表；表未加载/状态未覆盖时自动回退到原 AI。
   AI.setLevel("table");
 
-  const cfrFile = document.getElementById("cfrFile");
-  const cfrStatus = document.getElementById("cfrStatus");
-  const rulesetSelect = document.getElementById("ruleset");
-  const selectedTables = new Map();
   const temperature = document.getElementById("cfrTemperature");
   function applyTemperature() {
     AI.strategies.table.setTemperature(temperature.valueAsNumber);
     document.getElementById("cfrTempValue").value = temperature.valueAsNumber.toFixed(1);
   }
   temperature.addEventListener("input", applyTemperature);
-  applyTemperature();
-  rulesetSelect.addEventListener("change", function () {
-    cfrStatus.textContent = "当前使用" + (selectedTables.get(rulesetSelect.value) || "默认策略");
-  });
-  let selection = 0;
-  cfrFile.addEventListener("change", async function () {
-    const file = cfrFile.files[0];
-    if (!file) return;
-    cfrFile.value = "";
-    const current = ++selection;
-    const play = document.querySelector('[data-mode="ai"]');
-    play.disabled = true;
-    rulesetSelect.disabled = true;
-    cfrStatus.textContent = "正在校验 " + file.name + "…";
-    try {
-      if (!/\.json$/i.test(file.name)) throw new Error("请选择 .json 文件");
-      const count = await AI.strategies.table.importFile(file, rulesetSelect.value, fraction => {
-        if (current !== selection) throw new Error("已切换文件");
-        cfrStatus.textContent = "正在校验 " + file.name + " · " + Math.floor(100 * fraction) + "%";
-      });
-      const selectedTable = file.name + "（" + count.toLocaleString() + " 条状态）";
-      selectedTables.set(rulesetSelect.value, selectedTable);
-      cfrStatus.textContent = "已启用 " + selectedTable;
-    } catch (error) {
-      if (current === selection) {
-        cfrStatus.textContent = "文件已拒绝：格式错误或读取失败，" +
-          error.message + "。当前使用" + (selectedTables.get(rulesetSelect.value) || "默认策略") + "。";
-      }
-    } finally {
-      if (current === selection) {
-        play.disabled = false;
-        rulesetSelect.disabled = false;
-      }
-    }
+  document.addEventListener("bobozan:strategypreview", ({detail}) => {
+    temperature.value = detail.cfrTemperature;
+    applyTemperature();
   });
 
   const $ = function (selector) { return document.querySelector(selector); };
@@ -81,12 +47,7 @@
     privacyOverlay: $("#privacyOverlay"),
     privacyTitle: $("#privacyTitle"),
     privacyBtn: $("#privacyBtn"),
-    revealOverlay: $("#revealOverlay"),
-    revealTitle: $("#revealTitle"),
-    revealPhase: $("#revealPhase"),
-    revealRelations: $("#revealRelations"),
-    revealActions: $("#revealActions"),
-    revealLog: $("#revealLog"),
+    revealBar: $("#revealBar"),
     revealContinueBtn: $("#revealContinueBtn"),
     endOverlay: $("#endOverlay"),
     endTitle: $("#endTitle"),
@@ -143,40 +104,18 @@
     });
   }
 
-  const ACTION_EMOJI = {
-    zan: "🤝",
-    zan10: "👏",
-    zanInf: "👏",
-    fireball: "👐",
-    dian: "☝",
-    defense: "🙅",
-    wave: "🙏",
-    xiwang: "🙏",
-    absorb: "🫳",
-    buyFist: "✊", chargeFist: "💪", punch: "👊", taunt: "🙌",
-    qiang: "👉",
-    reflect: "🤷",
-    dao: "👋",
-    gaofang: "🙆",
-    sheshen: "🧏",
-    dodge: "👇",
-    selfdestruct: "💁",
-    haixiao: "🌊",
-    nuke: "🚀",
-    chui: "🔨"
-  };
-
   function skillNameHtml(type, name) {
     return escapeHtml(name) + skillEmojiHtml(type);
   }
 
   function skillEmojiHtml(type) {
-    const emoji = ACTION_EMOJI[type];
-    return emoji ? ' <span class="skill-emoji" aria-hidden="true">' + emoji + "</span>" : "";
+    const emoji = Skills.getSkill(type).emoji;
+    return emoji ? ' <span class="skill-emoji" aria-hidden="true">' + escapeHtml(emoji) + "</span>" : "";
   }
 
   function skillNameText(type, name) {
-    return name + (ACTION_EMOJI[type] ? " " + ACTION_EMOJI[type] : "");
+    const emoji = Skills.getSkill(type).emoji;
+    return name + (emoji ? " " + emoji : "");
   }
 
   function playerName(id) {
@@ -198,12 +137,14 @@
 
   function hideOverlays() {
     els.privacyOverlay.hidden = true;
-    els.revealOverlay.hidden = true;
+    window.BoBoZanMotion?.stop(els.revealBar);
+    els.revealBar.hidden = true;
     els.endOverlay.hidden = true;
     els.rulesOverlay.hidden = true;
   }
 
   function clearSelection() {
+    delete els.actionGrid.dataset.invalid;
     selectedOption = null;
     selectedTarget = null;
     selectedTargets = [];
@@ -213,7 +154,290 @@
    * 开局 / 首页
    * ------------------------------------------------------------------ */
 
+  let test=null;
+  const lab=window.BoBoZanLab;
+  function testError(error) {
+    $("#testStatus").textContent=error.message;
+    $("#testStatus").classList.add("bad");
+  }
+
+  // 分支只在本次测试中驻留。切换保留原会话，回退则独立复制历史前缀。
+  const branches=[];
+  const replaySources=[];
+  function takeOverReplay(source,round,options,official) {
+    // 先完整建立会话。失败时保留当前对局和播放器。
+    const session=window.BoBoZanTestSession.takeover(source,round,options,official);
+    let index=replaySources.indexOf(source);
+    if(index<0) index=replaySources.push(source)-1;
+    branches.push({session,imported:true,from:"复盘 "+(index+1)+" · 第 "+round+" 回合"});
+    activateBranch(branches.length-1);
+  }
+  let activeBranch=0;
+  const branchName=i=>branches[0]?.imported?"分支 "+(i+1):i===0?"原对局":"分支 "+i;
+  function startTest(input) {
+    const session=new window.BoBoZanTestSession(input);
+    branches.length=replaySources.length=0;
+    branches.push({session,from:"初始局面"});
+    activateBranch(0);
+  }
+  function forkTest(round,seed) {
+    const session=test.fork(round,seed);
+    const from=branchName(activeBranch)+" · "+(round==null?"初始局面":"第 "+round+" 回合");
+    branches.push({session,from});
+    activateBranch(branches.length-1);
+  }
+  function activateBranch(i) {
+    if(test && game.phase==="choosing") {
+      branches[activeBranch].selection={selectedOption,selectedTarget,selectedTargets:selectedTargets.slice()};
+    }
+    activeBranch=i;
+    test=branches[i].session;
+    if(test.state.phase==="resolved") test.next();
+    game=test.state;
+    mode=lastMode="test";
+    aiSeats=[];
+    replayInitial=test.setup.players;
+    replaySnapshots=test.snapshots;
+    chooser=test.seat;
+    pending=[];
+    busy=false;
+    hideOverlays();
+    clearSelection();
+    const draft=branches[i].selection;
+    if(draft) {
+      selectedOption=draft.selectedOption;
+      selectedTarget=draft.selectedTarget;
+      selectedTargets=draft.selectedTargets.slice();
+    }
+    $("#testScreen").hidden=els.startScreen.hidden=true;
+    els.gameScreen.hidden=els.restartBtn.hidden=els.saveBtn.hidden=false;
+    els.gameScreen.classList.add("test-playing");
+    $("#endBranches").hidden=false;
+    renderAll();
+    if(game.phase==="gameover") showEnd();
+    window.scrollTo(0,0);
+  }
+  function restart() {
+    if(test) forkTest(null);
+    else startGame(lastMode);
+  }
+  function branchArchive(i) {
+    const {session,from}=branches[i];
+    return {...session.match(),branch:{name:branchName(i),from}};
+  }
+  function archive() {
+    return test ? branchArchive(activeBranch) : Files.match(game,replayInitial,replaySnapshots);
+  }
+  function bindBranches(download) {
+    const dialog=$("#branchDialog"),round=$("#branchRound"),seedMode=$("#branchSeedMode");
+    const seed=$("#branchSeed"),create=$("#branchCreate");
+    function refresh() {
+      const custom=seedMode.value==="custom";
+      $("#branchSeedField").hidden=!custom;
+      create.disabled=custom && !seed.value.trim();
+      const index=test.snapshots.findIndex(s=>s.round===Number(round.value));
+      const origin=index<0?test.seed:test.checkpoints[index].seed;
+      $("#branchHint").textContent=(seedMode.value==="same"?"沿用种子 "+origin+"。":"")+
+        (index<0?"恢复最初导入或创建的局面。":"保留此前历史和本轮状态修改，重新选招。原有预设继续有效。");
+    }
+    function open() {
+      $("#branchCurrent").textContent=branchName(activeBranch)+" · 第 "+game.round+" 回合 · 种子 "+test.seed;
+      round.replaceChildren();
+      for(let i=test.snapshots.length-1;i>=0;i--) {
+        const n=test.snapshots[i].round;
+        round.add(new Option((i===test.snapshots.length-1?"重试最近一回合 · ":"")+"第 "+n+" 回合",String(n)));
+      }
+      round.add(new Option("初始局面 · 第 "+test.setup.round+" 回合",""));
+      seedMode.value="same";
+      seed.value="";
+      refresh();
+      const list=$("#branchList");
+      list.replaceChildren();
+      replaySources.forEach((source,i)=>{
+        const row=document.createElement("div"),body=document.createElement("div");
+        const title=document.createElement("strong"),desc=document.createElement("small");
+        const view=document.createElement("button"),save=document.createElement("button");
+        row.className="test-row";
+        title.textContent="复盘 "+(i+1)+" · 只读";
+        desc.textContent="第 "+source.initialRound+" 至 "+source.round+" 回合 · 原始存档";
+        body.append(title,desc);
+        view.className=save.className="ghost-btn";
+        view.textContent="查看";
+        view.onclick=()=>{dialog.close();window.BoBoZanReplay.open(source,true);};
+        save.textContent="导出";
+        save.onclick=()=>download(null,source);
+        row.append(body,view,save);
+        list.append(row);
+      });
+      branches.forEach(({session,from},i)=>{
+        const row=document.createElement("div"),body=document.createElement("div");
+        const title=document.createElement("strong"),desc=document.createElement("small");
+        const select=document.createElement("button"),save=document.createElement("button");
+        row.className="test-row";
+        title.textContent=branchName(i)+" · 第 "+session.state.round+" 回合"+(session.state.phase==="gameover"?" · 已结束":"");
+        desc.textContent=from+" · 种子 "+session.seed;
+        body.append(title,desc);
+        select.disabled=i===activeBranch;
+        select.textContent=select.disabled?"当前":"切换";
+        select.className=save.className="ghost-btn";
+        select.onclick=()=>{dialog.close();activateBranch(i);};
+        save.textContent="导出";
+        save.onclick=()=>download(i);
+        row.append(body,select,save);
+        list.append(row);
+      });
+      dialog.showModal();
+    }
+    $("#testHistory").onclick=$("#endBranches").onclick=open;
+    $("#branchClose").onclick=()=>dialog.close();
+    round.onchange=seedMode.onchange=seed.oninput=refresh;
+    create.onclick=()=>{
+      const nextSeed=seedMode.value==="same"?undefined:seedMode.value==="new"?
+        window.BoBoZanTestSession.newSeed():seed.value.trim();
+      dialog.close();
+      forkTest(round.value?Number(round.value):null,nextSeed);
+    };
+    window.addEventListener("beforeunload",e=>{
+      if(test && (replaySources.length || branches.length>1 || game.history.length)) {
+        e.preventDefault();
+        e.returnValue=true;
+      }
+    });
+  }
+  function changeSeat(i,view=test.view) {
+    test.setView(view,i);
+    chooser=i;
+    clearSelection();
+    renderAll();
+  }
+  function testLabel(i) {
+    const d=test.decision(i);
+    if(!game.players[i].alive) return "阵亡";
+    if(!d) return "未决定";
+    const lock=d.locked?"锁定 · ":"";
+    if(d.source==="ai") return lock+"AI 托管";
+    const a=d.action;
+    const ids=a.targets || (a.target?[a.target]:[]);
+    const names=ids.map(id=>game.players.findIndex(p=>p.id===id)+1);
+    return lock+"已定 · "+Engine.ACTIONS[a.type].name+(names.length?" → "+names.join("、"):"");
+  }
+  function renderTest() {
+    const admin=test.admin, p=test.current, own=test.decision(chooser);
+    $("#testControls").hidden=false;
+    $("#testTitle").textContent=(branches.length>1 || replaySources.length?branchName(activeBranch)+" · ":"")+(test.setup.challenge?.title || "测试对局")+" · "+(admin?"管理员":"游玩视角");
+    $("#testView").textContent=admin?"以本席游玩":"切换管理员";
+    $("#testView").disabled=admin && !p.alive;
+    $("#testEdit").hidden=$("#testAI").hidden=$("#testAll").hidden=!admin;
+    const prefs=BoBoZanBoard.getSettings();
+    const reserved=BoBoZanHotkeys.desktop() && ["skillModifier","confirmModifier"].some(key=>
+      prefs[key]==="custom" && prefs[key+"Key"]==="Slash");
+    $("#testAI").textContent=reserved || !BoBoZanHotkeys.desktop()?"本席托管":"本席托管 /";
+    $("#testAI").title=reserved?"斜杠键已用作组合键，请点击此处托管":"仅本回合由 AI 代选";
+    $("#testAI").disabled=!p.alive || !!own?.locked;
+    $("#testAll").disabled=!game.players.some((player,i)=>player.alive && !test.decision(i)?.locked);
+    $("#testSeats").hidden=!admin;
+    $("#testSeats").replaceChildren();
+    if(admin) game.players.forEach((player,i)=>{
+      const btn=document.createElement("button");
+      btn.type="button";
+      btn.dataset.seat=i;
+      btn.textContent=(i+1)+" "+player.name+" · "+testLabel(i);
+      btn.setAttribute("aria-pressed",i===chooser);
+      btn.classList.toggle("undecided",player.alive && !test.decision(i));
+      btn.onclick=()=>changeSeat(i);
+      $("#testSeats").append(btn);
+    });
+    if(admin) {
+      const strip=$("#testSeats"), current=strip.children[chooser];
+      if(strip.scrollWidth>strip.clientWidth)
+        strip.scrollLeft=current.offsetLeft-strip.firstElementChild.offsetLeft-(strip.clientWidth-current.offsetWidth)/2;
+    }
+    const count=game.players.filter((x,i)=>x.alive && !test.decision(i)).length;
+    const status=$("#testStatus");
+    status.classList.remove("bad");
+    status.textContent=admin ? (selectedOption?"确认当前选择或按 Esc 取消":
+      count?"还有 "+count+" 席未决定":"全部就绪") :
+      (chooser+1)+" 号 · "+p.name+" · "+testLabel(chooser);
+    $("#testSettle").hidden=!admin && p.alive && !own;
+    $("#testSettle").disabled=!test.ready || !!selectedOption;
+    $("#testSettle").textContent=admin?"本回合结算":p.alive?"按预设出招":"继续观战";
+    els.choiceTitle.textContent=(chooser+1)+" 号 · "+p.name;
+    els.choiceTag.textContent=testLabel(chooser);
+    if(!p.alive || own?.locked) {
+      displayedOptions=[];
+      els.actionGrid.replaceChildren();
+      els.targetArea.hidden=true;
+      els.confirmBtn.disabled=true;
+      els.selectedLine.textContent=testLabel(chooser);
+      els.choiceHint.textContent=!p.alive?"本席已阵亡，可切换席位或在修改局面中复活。":"本回合行动已锁定。";
+      if(!p.alive && !admin) BoBoZanPicker.watch(els.actionGrid,game.players,chooser,{
+        leave:showStart,waiting:"点击「继续观战」推进其余成员的回合"
+      });
+      return false;
+    }
+    return true;
+  }
+  function useAI(all=false) {
+    if(!test?.admin || game.phase!=="choosing") return;
+    if(all) test.delegateAll();
+    else test.submit(null);
+    clearSelection();
+    renderAll();
+  }
+  function settleTest() {
+    if(!test?.ready || selectedOption || busy) return;
+    try {
+      const snap=test.settle((state,id,t,rng)=>{
+        try {
+          AI.strategies.table.setTemperature(t??temperature.valueAsNumber);
+          return AI.choose(state,id,rng);
+        } finally {AI.strategies.table.setTemperature(temperature.valueAsNumber);}
+      });
+      game=test.state;
+      clearSelection();
+      $("#testControls").hidden=true;
+      playResult(snap.before);
+    } catch(e) {testError(e);}
+  }
+  function bindTest() {
+    window.addEventListener("bobozan:teststart",event=>startTest(event.detail));
+    $("#testView").onclick=()=>changeSeat(chooser,test.admin?"play":"admin");
+    $("#testAI").onclick=()=>useAI();
+    $("#testAll").onclick=()=>useAI(true);
+    $("#testSettle").onclick=settleTest;
+    $("#testReturn").onclick=()=>{
+      if(showStart()) lab.open();
+    };
+    $("#testExport").onclick=()=>{
+      try {lab.download(test.position());} catch(e) {testError(e);}
+    };
+    $("#testEdit").onclick=()=>{
+      try {
+        lab.modify(test.position(),pos=>{
+          if(pos) {
+            test.apply(pos);
+            chooser=test.seat;
+            clearSelection();
+          }
+          els.gameScreen.hidden=els.restartBtn.hidden=els.saveBtn.hidden=false;
+          renderAll();
+          window.scrollTo(0,0);
+        });
+        els.gameScreen.hidden=els.restartBtn.hidden=els.saveBtn.hidden=true;
+        window.scrollTo(0,0);
+      } catch(e) {testError(e);}
+    };
+  }
+
   function showStart() {
+    if(test && (replaySources.length || branches.length>1 || game.history.length) &&
+      !confirm("离开将清除本次测试的 "+(branches.length+replaySources.length)+" 份对局。请先在「回退与分支」中导出需要的记录。确认离开？")) return false;
+    branches.length=replaySources.length=0;
+    $("#endBranches").hidden=true;
+    lab?.closeLive();
+    test=null;
+    $("#testControls").hidden=true;
+    els.gameScreen.classList.remove("test-playing");
     if (aiTimer) {
       clearTimeout(aiTimer);
       aiTimer = null;
@@ -223,6 +447,7 @@
     pending = [];
     clearSelection();
     hideOverlays();
+    $("#testScreen").hidden = true;
     els.startScreen.hidden = false;
     els.gameScreen.hidden = true;
     els.restartBtn.hidden = true;
@@ -233,8 +458,8 @@
     els.selectedLine.textContent = "尚未选择操作";
     els.arena.innerHTML = "";
     els.logList.innerHTML = '<div class="empty-log">出招后，这里会显示每一步结算。</div>';
-    if (els.revealRelations) els.revealRelations.innerHTML = "";
     window.scrollTo({ top: 0, behavior: "smooth" });
+    return true;
   }
 
   function startGame(nextMode) {
@@ -336,21 +561,14 @@
    * ------------------------------------------------------------------ */
 
   function renderAll() {
-    if (!game) return;
-    els.gameScreen.classList.toggle("duel-layout", game.players.length === 2);
+    if (!game || !els.revealBar.hidden) return;
+    els.gameScreen.classList.toggle("duel-layout", !test && game.players.length === 2);
+    $("#testControls").hidden=!test || game.phase!=="choosing";
     els.roundNum.textContent = "第 " + game.round + " 回合";
     els.phasePill.textContent = phaseText();
     renderArena();
     renderLog();
     renderChoice();
-  }
-
-  function circleMode() {
-    return window.BoBoZanBoard && BoBoZanBoard.getSettings().layout === "circle";
-  }
-
-  function refreshBoardIfCircle() {
-    if (circleMode()) renderArena();
   }
 
   function arenaHistory(seat) {
@@ -408,28 +626,26 @@
     });
   }
 
-  function absorbedChipHtml(playerId) {
-    const names = latestAbsorbedSkills(playerId);
-    if (!names.length) return "";
-    return '<span class="status-chip status-absorb" title="上一回合吸到的技能">吸：' +
-      escapeHtml(names.join("、")) + "</span>";
-  }
-
-  function renderCircleArena() {
+  function renderArena() {
     const p = game.players[chooser];
-    let centerMode = "选择技能：点击卡牌或按 Shift＋字母";
-    let centerHint = "Esc 取消 / Enter 确认";
+    let centerMode = "选择技能：单击或按 " + BoBoZanHotkeys.modifierLabel("skillModifier") + "技能键";
+    let centerHint = BoBoZanHotkeys.modifierLabel("confirmModifier") + "Enter 确认 / Esc 取消";
     if (selectedOption && selectedOption.needsTarget) {
       centerMode = "选择目标：点击头像或按数字键";
       centerHint = "已选「" + skillNameText(selectedOption.type, selectedOption.name) + "」 · Esc 取消";
     }
-    if (!p || !p.alive) centerHint = "等待其他玩家…";
+    if(test?.admin && !selectedOption?.needsTarget) {
+      centerMode="点击头像切换操控席";
+      centerHint="AI 在本回合结算时出招";
+    }
+    if (!p || !p.alive) {centerMode="观战中";centerHint = "等待其他玩家出招";}
 
     BoBoZanBoard.render(els.arena, game.players, {
       round: game.round,
       ruleset: game.ruleset,
       mySeat: chooser,
       activeSeat: chooser,
+      option: selectedOption,
       selectedTarget: selectedTarget,
       selectedTargets: selectedTargets,
       adminSeats: [],
@@ -439,6 +655,7 @@
       absorbedSkills: latestAbsorbedSkills,
       onSeatClick: function (seat) {
         if (!game || game.phase !== "choosing" || busy) return;
+        if(test?.admin && !selectedOption?.needsTarget) return changeSeat(seat);
         const me = game.players[chooser];
         if (!me || !me.alive) return;
         const target = game.players[seat];
@@ -448,117 +665,11 @@
           els.choiceHint.textContent = "先选择一个需要目标的技能，再点击头像。";
           return;
         }
-        if (selectedOption.needsTwoTargets) {
-          const idx = selectedTargets.indexOf(target.id);
-          if (idx >= 0) selectedTargets.splice(idx, 1);
-          else {
-            if (selectedTargets.length >= 2) selectedTargets.shift();
-            selectedTargets.push(target.id);
-          }
-        } else {
-          selectedTarget = target.id;
-        }
+        pickTarget(target.id);
         renderChoice();
         renderArena();
       }
     });
-  }
-
-  function renderArena() {
-    if (circleMode()) {
-      renderCircleArena();
-      return;
-    }
-
-    els.arena.className = "arena arena-" + game.players.length;
-    els.arena.innerHTML = "";
-    const arenaOrder = game.players.map(function (_, i) { return i; }).sort(function (a, b) {
-      const aliveA = game.players[a].alive ? 0 : 1;
-      const aliveB = game.players[b].alive ? 0 : 1;
-      return (aliveA - aliveB) || (a - b);
-    });
-    arenaOrder.forEach(function (index) {
-      const p = game.players[index];
-      const card = document.createElement("article");
-      card.className = "player-card" +
-        (p.alive ? "" : " is-dead") +
-        (isCurrentTurn(index) ? " is-turn" : "");
-      card.dataset.playerId = p.id;
-
-      const role = aiSeats.length
-        ? (index === 0 ? "YOU" : "CPU")
-        : "PLAYER " + (index + 1);
-
-      let hpDisplay = "";
-      for (let i = 0; i < p.maxHp; i++) {
-        hpDisplay += '<span class="hp-pip' + (i < p.hp ? " is-full" : "") + '"></span>';
-      }
-      if (window.BoBoZanBoard && BoBoZanBoard.hexHpHtml) {
-        hpDisplay = BoBoZanBoard.hexHpHtml(p, index);
-      }
-
-      const chips = [];
-      if (!p.alive) chips.push('<span class="status-chip status-dead">已倒下</span>');
-      if (p.infinity) chips.push('<span class="status-chip status-inf">无限攒</span>');
-      if (p.fistsReceived) chips.push('<span class="status-chip">' + (p.hasFist ? "👊 持拳" : "已用拳") + "</span>");
-      if (p.flaw > 0) chips.push('<span class="status-chip status-flaw">破绽 ×' + p.flaw + "</span>");
-      if (p.pendingFlaw > 0) chips.push('<span class="status-chip status-flaw-pending">破绽待生效 ×' + p.pendingFlaw + "</span>");
-      if (p.defense) chips.push('<span class="status-chip status-defense">' + skillNameHtml(p.defense, Engine.ACTIONS[p.defense].name) + "</span>");
-      if (!chips.length) chips.push('<span class="status-chip status-none">正常</span>');
-      const absorbedChip = absorbedChipHtml(p.id);
-      if (absorbedChip) chips.push(absorbedChip);
-      const avatarColor = window.BoBoZanBoard
-        ? BoBoZanBoard.seatColor(index)
-        : RELATION_COLORS[index % RELATION_COLORS.length];
-      const avatarTextColor = window.BoBoZanBoard
-        ? BoBoZanBoard.seatTextColor(index)
-        : "#fffaf0";
-
-      let secret = "";
-      if (pending[index]) {
-        if (isAiSeat(index)) secret = "已出招";
-        else if (!(chooser === index && game.phase === "choosing" && !busy)) secret = "已秘密出招";
-      } else if (isAiSeat(index) && busy) {
-        secret = "思考中…";
-      }
-
-      card.innerHTML =
-        '<div class="player-head">' +
-          '<div class="avatar" style="background:' + avatarColor + ';color:' + avatarTextColor + '">' +
-            '<span>' + escapeHtml(p.name.slice(0, 1)) + '</span><b class="avatar-seat-no">' + (index + 1) + "</b>" +
-            (game.ruleset === "melee" ? "" : BoBoZanBoard.temporaryBadgeHtml(p)) +
-          "</div>" +
-          '<div class="player-id">' +
-            '<div class="player-name">' + escapeHtml(p.name) + "</div>" +
-            '<div class="player-role">' + role + "</div>" +
-          "</div>" +
-          '<div class="player-side">' +
-            '<div class="zan-badge' + (p.infinity ? " is-inf" : "") + '" title="攒">' +
-              '<span class="zan-coin"></span>' +
-              '<span class="zan-num">' + (p.infinity ? "∞" : p.zan) + "</span>" +
-            "</div>" +
-            '<div class="hp-corner" title="血量 ' + p.hp + " / " + p.maxHp + '">' +
-              '<span class="hp-corner-label">HP</span>' + hpDisplay +
-            "</div>" +
-          "</div>" +
-        "</div>" +
-        '<div class="status-row">' + chips.join("") + "</div>" +
-        '<div class="card-foot">' +
-          '<span class="secret-tag">' + secret + "</span>" +
-          '<span class="defense-tag">' + (p.defense ? "本回合防御：" + skillNameHtml(p.defense, Engine.ACTIONS[p.defense].name) : "") + "</span>" +
-        "</div>";
-
-      els.arena.appendChild(card);
-    });
-  }
-
-  function isCurrentTurn(index) {
-    return game &&
-      game.phase === "choosing" &&
-      chooser === index &&
-      !busy &&
-      game.players[index].alive &&
-      !isAiSeat(index);
   }
 
   function logLines(lines) {
@@ -566,7 +677,7 @@
       return '<div class="empty-log">本回合没有产生效果。</div>';
     }
     return lines.map(function (line) {
-      return '<div class="log-line kind-' + (line.kind || "info") + '">' + escapeHtml(line.text) + "</div>";
+      return '<div class="log-line kind-' + escapeHtml(line.kind || "info") + '">' + escapeHtml(line.text) + "</div>";
     }).join("");
   }
 
@@ -597,60 +708,23 @@
    * 操作面板
    * ------------------------------------------------------------------ */
 
-  function buildDisplayOptions(p, legal) {
-    const legalMap = new Map();
-    legal.forEach(function (opt) {
-      legalMap.set(opt.type + (opt.dual ? ":dual" : ""), opt);
-    });
-
-    const others = game.players.filter(function (x) {
-      return x.alive && x.id !== p.id;
-    });
-    const list = [];
-
-    function add(type, extra) {
-      extra = extra || {};
-      const def = Engine.ACTIONS[type];
-      if (!def) return;
-      if (extra.dual && game.players.length < 3) return;
-      if (extra.dual && others.length < 2) return;
-      if (!Engine.allowedInRuleset(game.ruleset, type)) return;
-      if (p.flaw > 0 && type !== "selfdestruct" && type !== "noop") return;
-      if (type === "zanInf" && p.infinity) return;
-
-      const key = type + (extra.dual ? ":dual" : "");
-      const legalOpt = legalMap.get(key);
-      const baseCost = extra.cost != null ? extra.cost : def.cost;
-
-      const { brief, desc } = Skills.getSkill(type);
-      list.push({
-        type: type,
-        name: def.name,
-        category: def.category,
-        brief: brief,
-        desc: desc,
-        cost: legalOpt ? legalOpt.cost : (p.infinity ? 0 : baseCost),
-        needsTarget: legalOpt ? legalOpt.needsTarget : def.target === "enemy",
-        needsTwoTargets: !!extra.needTwoTargets,
-        dual: !!extra.dual,
-        disabled: !legalOpt
-      });
-    }
-
-    for (const type of Skills.getGroups().flatMap(group => group.types)) {
-      add(type);
-      if (type === "qiang") add(type, { dual: true, needTwoTargets: true, cost: 2 });
-    }
-    return list;
-  }
-
   function optionKey(opt) {
     return opt ? opt.type + (opt.dual ? ":dual" : "") : "";
   }
 
-  function renderChoice() {
-    if (!game) return;
+  function watchRound() {
+    if (!game || game.phase==="gameover" || !aiSeats.length || game.players[0].alive) return;
+    els.confirmBtn.disabled=true;
+    BoBoZanPicker.watch(els.actionGrid,game.players,0,{
+      leave:showStart,waiting:els.revealBar.hidden?"电脑正在出招":"点击继续观看下一回合"
+    });
+  }
 
+  function renderChoice() {
+    if (!game || !els.revealBar.hidden) return;
+
+    els.actionGrid.closest(".choice-panel").classList.remove("watching");
+    if(game.phase!=="gameover" && aiSeats.length && !game.players[0].alive) return watchRound();
     if (game.phase !== "choosing") {
       els.choiceTitle.textContent = game.phase === "gameover" ? "对局结束" : "等待下一回合";
       els.choiceHint.textContent = game.phase === "gameover"
@@ -664,13 +738,14 @@
       return;
     }
 
+    els.actionGrid.inert = busy;
     if (busy) {
       els.choiceTitle.textContent = "出招收集中";
       els.choiceHint.textContent = aiSeats.length
         ? "电脑正在思考，请稍候。"
         : "请把设备交给下一位玩家。";
       els.choiceTag.textContent = "等待结算";
-      els.actionGrid.innerHTML = '<div class="empty-log">等待结算…</div>';
+      els.actionGrid.inert = true;
       els.targetArea.hidden = true;
       els.selectedLine.textContent = "—";
       els.confirmBtn.disabled = true;
@@ -678,19 +753,22 @@
     }
 
     const p = game.players[chooser];
+    if(test && !renderTest()) return;
     if (!p || !p.alive) return;
 
-    els.choiceTitle.textContent = mode === "ai" || mode === "ai3"
+    if(!test) els.choiceTitle.textContent = mode === "ai" || mode === "ai3"
       ? "你的回合"
       : "玩家 " + (chooser + 1) + "，请秘密选择";
-    els.choiceTag.textContent = mode === "ai" || mode === "ai3" ? "VS 电脑" : "秘密选择";
+    if(!test) els.choiceTag.textContent = mode === "ai" || mode === "ai3" ? "VS 电脑" : "秘密选择";
     els.choiceHint.textContent = p.flaw > 0
       ? "你处于破绽：本回合只能自爆或无行动。"
-      : "点击操作卡；需要目标的技能会弹出目标选择。灰掉的操作表示攒不足。";
+      : BoBoZanHotkeys.desktop()
+        ? BoBoZanHotkeys.modifierLabel("skillModifier") + "技能键或方向键选招 · 数字选人 · Esc 取消 · " +
+          BoBoZanHotkeys.modifierLabel("confirmModifier") + "Enter 确认"
+        : "点击技能，需要目标时再选择玩家。";
 
-    const legal = Engine.getLegalActions(game, p.id);
-    const options = buildDisplayOptions(p, legal);
-    displayedOptions = options;
+    displayedOptions = BoBoZanPicker.optionsFor(game,p);
+    const legal = displayedOptions.filter(opt=>!opt.disabled);
 
     if (selectedOption && !legal.some(function (opt) {
       return optionKey(opt) === optionKey(selectedOption);
@@ -698,59 +776,12 @@
       clearSelection();
     }
 
-    const scroll = els.actionGrid.scrollTop;
-    els.actionGrid.innerHTML = "";
-    if (game.ruleset !== "melee") {
-      const temporary = legal.find(opt => opt.type === "useTemporary");
-      BoBoZanBoard.renderTemporarySlot(els.actionGrid, p, temporary,
-        selectedOption?.type === "useTemporary", () => selectOption(temporary, p));
-    }
-    const groups = Skills.getGroups();
-    const groupOf = {};
-    groups.forEach(function (g) { g.types.forEach(function (t) { groupOf[t] = g.key; }); });
-    const rows = {};
-    groups.forEach(function (g) { rows[g.key] = []; });
-    options.forEach(function (opt) {
-      const key = groupOf[opt.type] || "utility";
-      if (!rows[key]) rows[key] = [];
-      rows[key].push(opt);
-    });
-    groups.forEach(function (g) {
-      if (!rows[g.key] || !rows[g.key].length) return;
-      const row = document.createElement("div");
-      row.className = "action-row";
-      row.innerHTML = '<div class="action-row-label" title="' + escapeHtml(g.desc || "") + '">' + escapeHtml(g.name) + "</div>" +
-        '<div class="action-row-cards"></div>';
-      const cardBox = row.querySelector(".action-row-cards");
-      rows[g.key].forEach(function (opt) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "action-card cat-" + opt.category +
-          (optionKey(selectedOption) === optionKey(opt) ? " is-selected" : "");
-        btn.disabled = opt.disabled;
-        if (opt.disabled) btn.title = "攒不足或当前不可用";
-        btn.innerHTML =
-          '<span class="action-top">' +
-            '<span class="action-name"><span class="action-key">' +
-              escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.shortcutFor(opt.type, opt.dual)) || "") +
-              "</span>" + skillNameHtml(opt.type, opt.name) + "</span>" +
-            '<span class="action-cost">' + (opt.cost === 0 ? "免费" : opt.cost + " 攒") + "</span>" +
-          "</span>" +
-          '<span class="action-brief">' + escapeHtml(opt.brief || "") + "</span>" +
-          '<span class="action-desc">' + escapeHtml(opt.desc || "") + "</span>";
-        btn.addEventListener("click", function () {
-          if (opt.disabled) return;
-          selectOption(opt, p);
-        });
-        if (window.BoBoZanSkillTooltip) {
-          window.BoBoZanSkillTooltip.attach(btn, opt);
-        }
-        cardBox.appendChild(btn);
-      });
-      els.actionGrid.appendChild(row);
-    });
-    els.actionGrid.scrollTop = scroll;
+    BoBoZanPicker.render(els.actionGrid, displayedOptions, p, selectedOption,
+      game.ruleset === "melee", opt => selectOption(opt, p));
 
+    if (els.actionGrid.dataset.invalid) {
+      els.choiceHint.textContent = "预选位置不可用，换招后再确认";
+    }
     renderTargetArea(p);
 
     if (!selectedOption) {
@@ -775,6 +806,18 @@
     els.confirmBtn.disabled = !selectedOption || !targetReady;
   }
 
+  function pickTarget(id) {
+    if (selectedOption.type!=="qiang") {
+      selectedTarget=id;
+      return;
+    }
+    const ids=selectedTarget ? [selectedTarget] : selectedTargets;
+    const gun=BoBoZanPicker.gunTargets(displayedOptions,ids,id);
+    selectedOption=gun.option;
+    selectedTarget=gun.option.dual ? null : gun.targets[0] || null;
+    selectedTargets=gun.option.dual ? gun.targets : [];
+  }
+
   function renderTargetArea(p) {
     if (!selectedOption || !selectedOption.needsTarget) {
       els.targetArea.hidden = true;
@@ -789,16 +832,17 @@
       return;
     }
 
-    if (!selectedOption.needsTwoTargets && others.length === 1) {
+    if (!selectedOption.needsTwoTargets && others.length === 1 && selectedTarget) {
       selectedTarget = others[0].id;
       els.targetArea.hidden = true;
       return;
     }
 
     const multi = selectedOption.needsTwoTargets;
+    const canAdd = selectedOption.type==="qiang" && displayedOptions.some(o=>o.dual && !o.disabled);
     els.targetArea.hidden = false;
     els.targetArea.innerHTML =
-      '<div class="target-label">' + (multi ? "选择两名目标（当前 " + selectedTargets.length + "/2）" : "选择目标") + "</div>" +
+      '<div class="target-label">' + (canAdd ? "选择一至两名目标 · 再选取消" : "选择目标") + "</div>" +
       '<div class="target-list">' +
         others.map(function (t) {
           const isSelected = multi
@@ -811,25 +855,21 @@
     els.targetArea.querySelectorAll(".target-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         const id = btn.getAttribute("data-target");
-        if (multi) {
-          const index = selectedTargets.indexOf(id);
-          if (index >= 0) {
-            selectedTargets.splice(index, 1);
-          } else {
-            if (selectedTargets.length >= 2) selectedTargets.shift();
-            selectedTargets.push(id);
-          }
-        } else {
-          selectedTarget = id;
-        }
+        pickTarget(id);
         renderChoice();
-        refreshBoardIfCircle();
+        renderArena();
       });
     });
   }
 
   function selectOption(opt, p) {
     if (busy || game.phase !== "choosing") return;
+    if (!opt) {
+      clearSelection();
+      renderChoice();
+      renderArena();
+      return;
+    }
     selectedOption = opt;
     selectedTarget = null;
     selectedTargets = [];
@@ -838,14 +878,12 @@
       return x.alive && x.id !== p.id;
     });
 
-    if (opt.needsTwoTargets) {
-      selectedTargets = others.slice(0, 2).map(function (x) { return x.id; });
-    } else if (opt.needsTarget) {
+    if (opt.needsTarget) {
       selectedTarget = others.length === 1 ? others[0].id : null;
     }
 
     renderChoice();
-    refreshBoardIfCircle();
+    renderArena();
   }
 
   function confirmChoice() {
@@ -855,7 +893,7 @@
     if (!p || !p.alive) return;
 
     if (selectedOption.needsTwoTargets && selectedTargets.length !== 2) return;
-    if (selectedOption.needsTarget && !selectedTarget) return;
+    if (!selectedOption.needsTwoTargets && selectedOption.needsTarget && !selectedTarget) return;
 
     const action = { type: selectedOption.type };
     if (selectedOption.needsTwoTargets) {
@@ -864,6 +902,13 @@
       action.target = selectedTarget;
     }
 
+    if(test) {
+      try {test.submit(action);} catch(error) {testError(error);return;}
+      clearSelection();
+      if(!test.admin) return settleTest();
+      const next=game.players.findIndex((player,i)=>player.alive && !test.decision(i));
+      return changeSeat(next<0?chooser:next);
+    }
     pending[chooser] = action;
     clearSelection();
     advanceAfterHuman();
@@ -938,6 +983,7 @@
   function resolveNow() {
     if (!game || game.phase !== "choosing") return;
 
+    const before = game.players.map(p => ({...p}));
     const actions = pending.slice();
     pending = new Array(game.players.length).fill(null);
     chooser = 0;
@@ -946,10 +992,7 @@
 
     try {
       Engine.resolveRound(game, actions);
-      replaySnapshots.push({
-        round: game.round,
-        players: game.players.map(function (p) { return Object.assign({}, p); })
-      });
+      replaySnapshots.push(Files.snapshot(game,before));
     } catch (error) {
       console.error(error);
       els.selectedLine.textContent = "结算出错：" + error.message;
@@ -957,357 +1000,56 @@
       return;
     }
 
-    renderAll();
-    showReveal();
+    playResult(before);
   }
 
-  function actionTargetText(action) {
-    if (action.targets && action.targets.length) {
-      return "目标 " + action.targets.map(playerName).join("、");
-    }
-    if (action.target) {
-      return "目标 " + playerName(action.target);
-    }
-    if (action.category === "defense") return "自身";
-    if (action.type === "selfdestruct") return "邻位";
-    if (action.type === "haixiao" || action.type === "chui" ||
-        action.type === "sheshen" || action.type === "nuke") {
-      return action.aoeForm === "single" ? "单体（唯一敌人）" : "全体敌人";
-    }
-    return "—";
-  }
-
-  const RELATION_SVG_NS = "http://www.w3.org/2000/svg";
-  const RELATION_COLORS = [
-    "#e25b54", "#42a99b", "#8d70c2", "#d3a33f",
-    "#e27f42", "#5d91cf", "#c86692", "#72aa61"
-  ];
-  const RELATION_AOE = new Set(["haixiao", "chui", "sheshen", "nuke"]);
-
-  function relationColor(seat) {
-    if (window.BoBoZanBoard && BoBoZanBoard.seatColor) return BoBoZanBoard.seatColor(seat);
-    return RELATION_COLORS[seat % RELATION_COLORS.length];
-  }
-
-  function relationTextColor(seat) {
-    if (window.BoBoZanBoard && BoBoZanBoard.seatTextColor) return BoBoZanBoard.seatTextColor(seat);
-    return "#fffaf0";
-  }
-
-  function relationSvgNode(name, attrs, text) {
-    const node = document.createElementNS(RELATION_SVG_NS, name);
-    Object.keys(attrs || {}).forEach(function (key) {
-      node.setAttribute(key, attrs[key]);
-    });
-    if (text != null) node.textContent = text;
-    return node;
-  }
-
-  function relationPositions(count) {
-    if (count === 2) {
-      return [{ x: 320, y: 70 }, { x: 320, y: 258 }];
-    }
-    const positions = [];
-    const centerX = 320;
-    const centerY = 164;
-    const radius = count <= 3 ? 108 : count === 4 ? 112 : 120;
-    for (let i = 0; i < count; i += 1) {
-      const angle = -Math.PI / 2 + (i * Math.PI * 2) / count;
-      positions.push({
-        x: centerX + Math.cos(angle) * radius,
-        y: centerY + Math.sin(angle) * radius
-      });
-    }
-    return positions;
-  }
-
-  function relationTargets(action, seat, actions) {
-    const aliveEnemies = actions.map(function (item, index) {
-      return item.aliveAtStart !== false && index !== seat ? index : -1;
-    }).filter(function (index) { return index >= 0; });
-
-    if (action.type === "selfdestruct") {
-      if (actions.length === 2) return [1 - seat];
-      return [
-        (seat - 1 + actions.length) % actions.length,
-        (seat + 1) % actions.length
-      ];
-    }
-    if (RELATION_AOE.has(action.type)) {
-      return action.aoeForm === "single" ? aliveEnemies.slice(0, 1) : aliveEnemies;
-    }
-    return actionTargetIds(action).map(function (id) {
-      return actions.findIndex(function (item) { return item.playerId === id; });
-    }).filter(function (index) { return index >= 0; });
-  }
-
-  function renderRevealRelations(round) {
-    if (!els.revealRelations || !round) return;
-    els.revealRelations.innerHTML = "";
-
-    const actions = round.actions || [];
-    const count = actions.length;
-    const positions = relationPositions(count);
-    const center = {
-      x: positions.reduce(function (sum, point) { return sum + point.x; }, 0) / count,
-      y: positions.reduce(function (sum, point) { return sum + point.y; }, 0) / count
-    };
-    const svg = relationSvgNode("svg", {
-      class: "relation-graph",
-      viewBox: "0 0 640 330",
-      role: "img",
-      "aria-label": "第 " + round.round + " 回合技能指向关系"
-    });
-    const title = relationSvgNode("title", {}, "第 " + round.round + " 回合技能指向关系");
-    svg.appendChild(title);
-
-    const defs = relationSvgNode("defs", {});
-    for (let i = 0; i < count; i += 1) {
-      const marker = relationSvgNode("marker", {
-        id: "relation-arrow-" + i,
-        viewBox: "0 0 12 12",
-        refX: "10",
-        refY: "6",
-        markerWidth: "8",
-        markerHeight: "8",
-        orient: "auto",
-        markerUnits: "userSpaceOnUse"
-      });
-      marker.appendChild(relationSvgNode("path", {
-        d: "M1 1 L11 6 L1 11 Z",
-        fill: relationColor(i)
-      }));
-      defs.appendChild(marker);
-    }
-    svg.appendChild(defs);
-
-    const edges = [];
-    const selfActions = {};
-    actions.forEach(function (action, seat) {
-      if (action.aliveAtStart === false) return;
-      if (action.category === "defense" || action.category === "zan" || action.type === "noop") {
-        selfActions[seat] = skillNameText(action.type, action.name);
-      }
-      if (action.type === "selfdestruct") selfActions[seat] = skillNameText(action.type, "自爆") + " · 自己";
-
-      relationTargets(action, seat, actions).forEach(function (targetSeat) {
-        edges.push({
-          source: seat,
-          target: targetSeat,
-          label: skillNameText(action.type, action.name),
-          kind: action.category
-        });
-      });
-    });
-
-    const edgePair = function (source, target) {
-      return edges.some(function (edge) {
-        return edge.source === target && edge.target === source;
-      });
-    };
-
-    edges.forEach(function (edge) {
-      const source = positions[edge.source];
-      const target = positions[edge.target];
-      if (!source || !target) return;
-      const dx = target.x - source.x;
-      const dy = target.y - source.y;
-      const length = Math.hypot(dx, dy) || 1;
-      const ux = dx / length;
-      const uy = dy / length;
-      const nx = -uy;
-      const ny = ux;
-      const midX = (source.x + target.x) / 2;
-      const midY = (source.y + target.y) / 2;
-      const mutual = edgePair(edge.source, edge.target);
-      let side = 1;
-      let normalX = nx;
-      let normalY = ny;
-      if (count > 2) {
-        // 互指箭头共享同一条基准法线；顺时针座位号更大的线弯得更外。
-        const lowSeat = Math.min(edge.source, edge.target);
-        const highSeat = Math.max(edge.source, edge.target);
-        const chordX = positions[highSeat].x - positions[lowSeat].x;
-        const chordY = positions[highSeat].y - positions[lowSeat].y;
-        const chordLength = Math.hypot(chordX, chordY) || 1;
-        normalX = -chordY / chordLength;
-        normalY = chordX / chordLength;
-        const outward = normalX * (midX - center.x) + normalY * (midY - center.y);
-        const outwardSide = Math.abs(outward) > 0.5 ? Math.sign(outward) : 1;
-        // 互指时一条线走外侧、一条线走内侧，保证 A→B 与 B→A 明显分开。
-        side = mutual
-          ? (edge.source < edge.target ? -outwardSide : outwardSide)
-          : outwardSide;
-      } else {
-        side = edge.source < edge.target ? 1 : -1;
-      }
-      const bend = mutual ? 25 : 12 + edge.source * 4;
-      const startX = source.x + ux * 30;
-      const startY = source.y + uy * 30;
-      const endX = target.x - ux * 30;
-      const endY = target.y - uy * 30;
-      const controlX = midX + normalX * side * bend;
-      const controlY = midY + normalY * side * bend;
-      const color = relationColor(edge.source);
-
-      const path = relationSvgNode("path", {
-        class: "relation-edge",
-        d: "M" + startX.toFixed(1) + " " + startY.toFixed(1) +
-          " Q" + controlX.toFixed(1) + " " + controlY.toFixed(1) +
-          " " + endX.toFixed(1) + " " + endY.toFixed(1),
-        stroke: color,
-        "marker-end": "url(#relation-arrow-" + edge.source + ")"
-      });
-      path.appendChild(relationSvgNode("title", {}, actions[edge.source].name + " 对 " +
-        (game.players[edge.target] ? game.players[edge.target].name : (edge.target + 1) + "号") +
-        " 使用「" + edge.label + "」"));
-      svg.appendChild(path);
-
-      const t = mutual ? 0.3 : 0.52;
-      const labelX = (1 - t) * (1 - t) * startX + 2 * (1 - t) * t * controlX + t * t * endX;
-      const labelY = (1 - t) * (1 - t) * startY + 2 * (1 - t) * t * controlY + t * t * endY;
-      const labelWidth = Math.max(42, edge.label.length * 14 + 14);
-      const label = relationSvgNode("g", {
-        class: "relation-edge-label",
-        transform: "translate(" + labelX.toFixed(1) + " " + labelY.toFixed(1) + ")"
-      });
-      label.appendChild(relationSvgNode("rect", {
-        x: -labelWidth / 2,
-        y: -13,
-        width: labelWidth,
-        height: 26,
-        rx: 8,
-        stroke: color
-      }));
-      label.appendChild(relationSvgNode("text", {
-        x: 0,
-        y: 1,
-        "text-anchor": "middle",
-        "dominant-baseline": "middle"
-      }, edge.label));
-      svg.appendChild(label);
-    });
-
-    positions.forEach(function (point, seat) {
-      const player = game.players[seat];
-      const color = relationColor(seat);
-      const group = relationSvgNode("g", {
-        class: "relation-seat" + (player && player.alive ? "" : " is-dead"),
-        transform: "translate(" + point.x.toFixed(1) + " " + point.y.toFixed(1) + ")",
-        style: "color:" + color
-      });
-      group.appendChild(relationSvgNode("circle", {
-        class: "relation-seat-ring",
-        cx: 0,
-        cy: 0,
-        r: 25,
-        fill: color
-      }));
-      group.appendChild(relationSvgNode("text", {
-        class: "relation-seat-number",
-        x: 0,
-        y: 1,
-        "text-anchor": "middle",
-        "dominant-baseline": "middle",
-        style: "fill:" + relationTextColor(seat)
-      }, seat + 1));
-      group.appendChild(relationSvgNode("text", {
-        class: "relation-seat-name",
-        x: 0,
-        y: 43,
-        "text-anchor": "middle"
-      }, player ? player.name : (seat + 1) + "号"));
-      if (selfActions[seat]) {
-        const width = Math.max(66, selfActions[seat].length * 14 + 16);
-        let selfX = 0;
-        let selfY = 0;
-        if (count === 2) {
-          selfX = seat === 0 ? -72 : 72;
-        } else {
-          const dx = point.x - center.x;
-          const dy = point.y - center.y;
-          const distance = Math.hypot(dx, dy) || 1;
-          selfX = (dx / distance) * 70;
-          selfY = (dy / distance) * 34;
-        }
-        group.appendChild(relationSvgNode("rect", {
-          class: "relation-self-bg",
-          x: selfX - width / 2,
-          y: selfY - 12,
-          width: width,
-          height: 24,
-          rx: 8,
-          stroke: color
-        }));
-        group.appendChild(relationSvgNode("text", {
-          class: "relation-self-text",
-          x: selfX,
-          y: selfY + 1,
-          "text-anchor": "middle",
-          "dominant-baseline": "middle"
-        }, selfActions[seat]));
-      }
-      svg.appendChild(group);
-    });
-
-    els.revealRelations.appendChild(svg);
-  }
-
-  function showReveal() {
+  function playResult(before) {
+    const seat=test?.seat??0;
     const round = game.lastRound;
-    if (!round) return;
-
-    els.revealTitle.textContent = "第 " + round.round + " 回合 · 揭晓";
-    els.revealPhase.textContent = game.phase === "gameover" ? "对局结束" : "结算完成";
-
-    els.revealActions.className = "reveal-actions reveal-" + game.players.length;
-    renderRevealRelations(round);
-
-    const order = round.actions.map(function (action, index) { return index; }).sort(function (a, b) {
-      const aliveA = round.actions[a].aliveAtStart !== false;
-      const aliveB = round.actions[b].aliveAtStart !== false;
-      if (aliveA !== aliveB) return aliveA ? -1 : 1;
-      return a - b;
-    });
-
-    els.revealActions.innerHTML = order.map(function (index) {
-      const action = round.actions[index];
-      const p = game.players[index];
-      const dead = action.aliveAtStart === false;
-      return '<div class="reveal-action cat-' + (dead ? "special" : action.category) + '">' +
-        '<div class="reveal-player">' + escapeHtml(p.name) + "</div>" +
-        '<div class="reveal-name">' + (dead ? "死亡" : skillNameHtml(action.type, action.name)) + "</div>" +
-        '<div class="reveal-target">' + escapeHtml(dead ? "—" : actionTargetText(action)) + "</div>" +
-      "</div>";
-    }).join("");
-
-    els.revealLog.innerHTML = logLines(round.log);
-    els.revealLog.scrollTop = 0;
     els.revealContinueBtn.textContent = game.phase === "gameover" ? "查看结果" : "继续下一回合";
-    window.BoBoZanRevealSlogans.show($("#revealSlogan"), game.players, 0, round.round);
-    els.revealOverlay.hidden = false;
+    window.BoBoZanSlogans.show($("#revealSlogan"), game.players, seat, round.round);
+    const plan = (aiSeats.length || (test && !test.admin && game.players[seat].alive)) ? {seat, maxRounds:game.maxRounds, maxZan:game.maxZan, watch:watchRound, finished:watchRound, next:()=>{
+      if (game.phase==="gameover") return null;
+      // 仅在播完时预览下一回合的破绽和资源，正式进入时由原流程推进。
+      return Engine.beginRound({round:game.round, ruleset:game.ruleset, maxRounds:game.maxRounds, maxZan:game.maxZan, players:game.players.map(p=>({...p}))});
+    }} : null;
+    BoBoZanMotion.play(els.revealBar, round, game.players, seat, { before, ruleset:game.ruleset, plan,
+      autoContinue:()=>{ if(game && game.phase!=="gameover") continueReveal(); }
+    });
   }
 
   function continueReveal() {
-    els.revealOverlay.hidden = true;
+    const draft=window.BoBoZanMotion?.stop(els.revealBar);
+    els.revealBar.hidden = true;
     if (!game) return;
 
     if (game.phase === "gameover") {
+      renderAll();
       showEnd();
       return;
     }
 
-    Engine.beginRound(game);
-    chooser = 0;
+    if(test) test.next();
+    else Engine.beginRound(game);
+    chooser = test?.seat??0;
     pending = new Array(game.players.length).fill(null);
     busy = false;
     clearSelection();
-    beginSelectionPhase();
+    const restored=BoBoZanPicker.restore(els.actionGrid,draft,game,chooser);
+    if (restored) {
+      selectedOption=restored.option;
+      if (selectedOption.dual) selectedTargets=restored.targets;
+      else selectedTarget=restored.targets[0] || null;
+    }
+    if(test) renderAll();
+    else beginSelectionPhase();
+    BoBoZanPicker.reveal(els.actionGrid);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function showEnd() {
-    els.revealOverlay.hidden = true;
+    window.BoBoZanMotion?.stop(els.revealBar);
+    els.revealBar.hidden = true;
 
     const winnerId = game.winner;
     const winner = winnerId ? Engine.getPlayer(game, winnerId) : null;
@@ -1338,6 +1080,11 @@
       "</div>";
     }).join("");
 
+    if(test) {
+      const limit=game.lastRound?.events?.at(-1)?.reason==="limit";
+      els.endSub.textContent=(limit?"达到回合上限，先比较生命，再比较攒。":winner?"最终仅剩一名存活成员。":"按阵亡回合和速度判定名次。")+
+        (test.usedAdmin?" 本局使用过管理员视角。":"");
+    }
     if (els.endReplayBtn) els.endReplayBtn.hidden = !replaySnapshots.length;
     els.endOverlay.hidden = false;
   }
@@ -1348,6 +1095,7 @@
 
   function handleHotkey(event) {
     const tag = (event.target && event.target.tagName) || "";
+    if ($("#branchDialog").open || els.gameScreen.hidden || !$("#replayOverlay").hidden) return;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     const settingsOverlay = document.getElementById("settingsOverlay");
     if (settingsOverlay && !settingsOverlay.hidden) return;
@@ -1356,9 +1104,28 @@
     const p = game.players[chooser];
     if (!p || !p.alive) return;
 
-    if (event.key === "Enter") {
-      if (!els.confirmBtn.disabled) {
+    const hotkeys = window.BoBoZanHotkeys;
+    if (event.defaultPrevented || event.isComposing || event.target?.isContentEditable) return;
+    if (!els.rulesOverlay.hidden || !els.revealBar.hidden || !els.endOverlay.hidden ||
+        !els.privacyOverlay.hidden || hotkeys.reserveModifier(event)) return;
+    if(test) {
+      const locked=test.decision(chooser)?.locked;
+      if(test.admin && event.key==="/" && !event.ctrlKey && !event.altKey && !event.metaKey) {
         event.preventDefault();
+        if(!event.repeat && !locked) useAI();
+        return;
+      }
+      if(event.key==="Enter" && !selectedOption) {
+        event.preventDefault();
+        if(!test.admin && !event.repeat && test.ready && hotkeys.matchesModifier(event,"confirmModifier")) settleTest();
+        return;
+      }
+      if(locked) return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (event.repeat || !hotkeys.matchesModifier(event, "confirmModifier")) return;
+      if (!els.confirmBtn.disabled) {
         confirmChoice();
       }
       return;
@@ -1366,41 +1133,34 @@
     if (event.key === "Escape") {
       clearSelection();
       renderChoice();
-      refreshBoardIfCircle();
+      renderArena();
       return;
     }
 
-    const hotkeys = window.BoBoZanHotkeys;
+    if (BoBoZanPicker.navigate(event, els.actionGrid)) return;
     if (hotkeys) {
       const opt = hotkeys.actionByKey(displayedOptions, event.key,
         selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "", event);
       if (opt) {
         event.preventDefault();
+        if (event.repeat) return;
         selectOption(opt, p);
+        BoBoZanPicker.reveal(els.actionGrid);
         return;
       }
     }
 
     if (!selectedOption || !selectedOption.needsTarget) return;
-    const num = Number(event.key);
+    const num = hotkeys.targetIndexFromEvent(event);
     if (!(num >= 1 && num <= 9)) return;
 
     const target = game.players[num - 1];
     if (!target || !target.alive || target.id === p.id) return;
 
     event.preventDefault();
-    if (selectedOption.needsTwoTargets) {
-      const idx = selectedTargets.indexOf(target.id);
-      if (idx >= 0) selectedTargets.splice(idx, 1);
-      else {
-        if (selectedTargets.length >= 2) selectedTargets.shift();
-        selectedTargets.push(target.id);
-      }
-    } else {
-      selectedTarget = target.id;
-    }
+    pickTarget(target.id);
     renderChoice();
-    refreshBoardIfCircle();
+    renderArena();
   }
 
   /* ------------------------------------------------------------------ *
@@ -1412,8 +1172,8 @@
     Object.keys(Engine.ACTIONS).forEach(function (type) {
       typeByName[Engine.ACTIONS[type].name] = type;
     });
-    document.querySelectorAll(".rule-table td:first-child").forEach(function (cell) {
-      if (cell.querySelector(".skill-emoji")) return;
+    document.querySelectorAll(".rule-table:not(.installed-skills) td:first-child").forEach(function (cell) {
+      cell.querySelector(".skill-emoji")?.remove();
       const type = typeByName[cell.textContent.trim()];
       if (type) cell.insertAdjacentHTML("beforeend", skillEmojiHtml(type));
     });
@@ -1429,12 +1189,7 @@
     ];
     if (window.location.protocol !== "file:") {
       try {
-        const response = await fetch("js/data/home-slogans.json", { cache: "no-store" });
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        const data = await response.json();
-        const configured = data.filter(entry => entry && typeof entry.sentence === "string" &&
-          entry.sentence.trim() && Number.isFinite(entry.weight) && entry.weight > 0);
-        if (configured.length) slogans = configured;
+        slogans = await window.BoBoZanSlogans.loadActive("home");
       } catch (error) {
         console.warn("无法读取首页短句配置，使用默认短句：", error);
       }
@@ -1442,37 +1197,35 @@
     let current;
 
     function draw() {
-      const choices = slogans.filter(entry => entry.sentence !== current);
-      if (!choices.length) return;
-      const total = choices.reduce((sum, entry) => sum + entry.weight, 0);
-      let roll = Math.random() * total;
-      const chosen = choices.find(entry => (roll -= entry.weight) < 0) || choices.at(-1);
+      const chosen = window.BoBoZanSlogans.pick(slogans.filter(entry => entry.sentence !== current));
+      if (!chosen) return;
       current = chosen.sentence;
-      // Only deletion marks are formatting. All other content stays plain text.
-      const parts = current.split(/<del>([\s\S]*?)<\/del>/gi);
-      button.replaceChildren(...parts.map(function (part, index) {
-        if (index % 2 === 0) return document.createTextNode(part);
-        const deleted = document.createElement("del");
-        deleted.textContent = part;
-        return deleted;
-      }));
+      window.BoBoZanSlogans.renderSentence(button, current, true);
     }
 
+    button.hidden = !slogans.length;
     draw();
     button.disabled = !slogans.some(entry => entry.sentence !== current);
     button.addEventListener("click", draw);
   }
 
   function init() {
+    bindTest();
+    temperature.value = window.BoBoZanBoard.getSettings().cfrTemperature;
+    applyTemperature();
     initHomeSlogan();
     $("#testModeBtn").addEventListener("click", function () {
-      $("#testModeDialog").showModal();
+      window.BoBoZanLab.open();
     });
     document.addEventListener("keydown", handleHotkey);
     document.addEventListener("bobozan:settingschange", function () {
       if (game) renderAll();
     });
     document.addEventListener("bobozan:skillschange", function () {
+      decorateStaticSkillNames();
+      if (game) renderAll();
+    });
+    document.addEventListener("bobozan:hotkeyschange", function () {
       if (game) renderChoice();
     });
     decorateStaticSkillNames();
@@ -1503,77 +1256,56 @@
     });
     els.revealContinueBtn.addEventListener("click", continueReveal);
     els.endRestartBtn.addEventListener("click", function () {
-      startGame(lastMode);
+      restart();
     });
     els.endHomeBtn.addEventListener("click", showStart);
     els.homeBtn.addEventListener("click", showStart);
     els.restartBtn.addEventListener("click", function () {
-      startGame(lastMode);
+      restart();
     });
 
     // 单机/同屏模式：把当前对局保存为一个 JSON 文件下载到本地
-    function saveLocalGame() {
+    function saveLocalGame(index=activeBranch,source=null) {
       if (!game) return;
       const pad = function (n) { return n < 10 ? "0" + n : String(n); };
       const now = new Date();
-      const data = {
-        app: "波波攒",
-        version: "ver26.11.08",
-        mode: mode + "（单机）",
-        ruleset: game.ruleset,
-        savedAt: now.toISOString(),
-        round: game.round,
-        phase: game.phase,
-        initialPlayers: replayInitial,
-        snapshots: replaySnapshots,
-        players: game.players.map(function (p) {
-          return {
-            name: p.name, ai: !!p.ai, personality: p.personality || null,
-            hp: p.hp, zan: p.zan, buff: p.buff || null, alive: p.alive, temporarySkill: p.temporarySkill
-          };
-        }),
-        history: game.history
-      };
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const data = source || (test ? branchArchive(index) : archive());
+      const blob = new Blob([Files.stringify(data)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "波波攒_" + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) +
+      a.download = "波波攒_" + (source?"原复盘_":test?branchName(index)+"_":"") + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) +
         "_" + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + ".json";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     }
-    els.saveBtn.addEventListener("click", saveLocalGame);
-    els.endSaveBtn.addEventListener("click", saveLocalGame);
+    bindBranches(saveLocalGame);
+    els.saveBtn.addEventListener("click", ()=>saveLocalGame());
+    els.endSaveBtn.addEventListener("click", ()=>saveLocalGame());
     if (els.endReplayBtn) {
       els.endReplayBtn.addEventListener("click", function () {
         if (window.BoBoZanReplay) {
-          BoBoZanReplay.open({
-            room: "单机",
-            initialPlayers: replayInitial || [],
-            ruleset: game.ruleset,
-            snapshots: replaySnapshots,
-            history: game ? game.history : []
-          });
+          BoBoZanReplay.open(archive());
         }
       });
     }
 
     document.addEventListener("keydown", function (event) {
+      if ($("#branchDialog").open || event.defaultPrevented || document.body.classList.contains("settings-open") || !$("#replayOverlay").hidden) return;
       if (event.key === "Escape" && !els.rulesOverlay.hidden) {
         els.rulesOverlay.hidden = true;
       }
-      if (event.key !== "Enter") return;
-      if (!els.revealOverlay.hidden) {
+      if (event.key !== "Enter" || event.repeat) return;
+      if (!els.revealBar.hidden && els.rulesOverlay.hidden) {
         event.preventDefault();
         continueReveal();
         return;
       }
       if (!els.endOverlay.hidden) {
         event.preventDefault();
-        startGame(lastMode);
+        restart();
         return;
       }
       if (!els.rulesOverlay.hidden) {
@@ -1583,11 +1315,8 @@
     });
 
     showStart();
+    window.BoBoZanReplay?.bindTakeover(takeOverReplay);
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  window.BoBoZanSettings.ready.then(init);
 })();

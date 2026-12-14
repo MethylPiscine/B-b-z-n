@@ -56,10 +56,6 @@
     onlineSelected: $("#onlineSelected"),
     onlineConfirm: $("#onlineConfirm"),
     onlineReveal: $("#onlineReveal"),
-    onlineRevealTitle: $("#onlineRevealTitle"),
-    onlineRevealPhase: $("#onlineRevealPhase"),
-    onlineRevealActions: $("#onlineRevealActions"),
-    onlineRevealLog: $("#onlineRevealLog"),
     onlineRevealBtn: $("#onlineRevealBtn"),
     onlineReplayBtn: $("#onlineReplayBtn"),
     openReplayBtn: $("#openReplayBtn"),
@@ -101,6 +97,7 @@
   let gameover = false;
   let adminMode = false;
   let spectatorMode = false;
+  let scheduledClose=false, closedAtEnd=false;
   let replayData = null;
   let adminSuper = false;
   let modifyHp = true;
@@ -249,6 +246,7 @@
     el.connectScreen.hidden = false;
     el.lobbyScreen.hidden = true;
     el.gameScreen.hidden = true;
+    window.BoBoZanMotion?.stop(el.onlineReveal);
     el.onlineReveal.hidden = true;
     el.onlineEnd.hidden = true;
     if (msg) {
@@ -272,6 +270,7 @@
     el.connectScreen.hidden = true;
     el.lobbyScreen.hidden = false;
     el.gameScreen.hidden = true;
+    window.BoBoZanMotion?.stop(el.onlineReveal);
     el.onlineReveal.hidden = true;
     el.onlineEnd.hidden = true;
     el.closeRoomBtn.hidden = !isOwner;
@@ -300,6 +299,14 @@
       case "player_left": return onPlayerLeft(msg);
       case "player_reconnected": return onPlayerReconnected(msg);
       case "gameover": return onGameover(msg);
+      case "close_schedule":
+        scheduledClose=!!msg.enabled;
+        isOwner=!!msg.isOwner;
+        spectatorMode=!!msg.spectatorMode;
+        if(!el.onlineReveal.hidden) {
+          if(el.onlineActionGrid.closest(".watching")) watchRound();
+        } else { renderBoard(); renderChoice(); }
+        return;
       case "notice":
         showAdminDialog("提示", msg.msg || "", [{ label: "确定" }]);
         return;
@@ -342,6 +349,7 @@
   }
 
   function onRoomState(msg) {
+    closedAtEnd=scheduledClose=false;
     ruleset = msg.ruleset || "standard";
     document.getElementById("lobbyRuleset").textContent = ruleset === "melee" ? "肉搏模式" : "标准模式";
     roomCode = msg.code;
@@ -375,6 +383,8 @@
   }
 
   function onRoundState(msg) {
+    delete el.onlineActionGrid.dataset.invalid;
+    const before = msg.beforeRound || players;
     ruleset = msg.ruleset || "standard";
     document.getElementById("gameRuleset").textContent = ruleset === "melee" ? "肉搏模式" : "标准模式";
     started = true;
@@ -382,6 +392,7 @@
     if (msg.isOwner !== undefined) isOwner = !!msg.isOwner;
     adminMode = !!msg.adminMode;
     spectatorMode = !!msg.spectatorMode;
+    scheduledClose=!!msg.closeAfterGame;
     adminSuper = !!msg.adminSuper;
     modifyHp = msg.modifyHp !== false;
     modifySkill = msg.modifySkill !== false;
@@ -430,16 +441,21 @@
     }
 
     showGame();
+    if (lastRound?.events?.length) {
+      showReveal(lastRound, false, before);
+      return;
+    }
+    if (!el.onlineReveal.hidden) return;
     renderBoard();
     renderLog();
     renderChoice();
     renderAdmin();
-
-    if (lastRound) showReveal(lastRound, false);
+    if (lastRound) showReveal(lastRound, false, before);
   }
 
   function onMoveReceived(msg) {
     movedSeats.add(msg.seat);
+    if(watching() && el.onlineReveal.classList.contains("motion-complete") && !el.onlineReveal.hidden) watchRound();
     if (msg.seat === controlSeat) submitted = true;
     renderBoard();
     renderChoice();
@@ -464,11 +480,21 @@
   }
 
   function onGameover(msg) {
+    const before = players;
+    BoBoZanMotion.stop(el.onlineReveal);
     if (msg.ruleset) ruleset = msg.ruleset;
     if (msg.seat !== undefined) mySeat = msg.seat;
     document.getElementById("gameRuleset").textContent = ruleset === "melee" ? "肉搏模式" : "标准模式";
     gameover = true;
     started = false;
+    closedAtEnd=!!msg.roomClosed;
+    if(closedAtEnd) {
+      intentionallyLeft=true;
+      reconnectToken="";
+      clearSession();
+      el.onlineSaveTopBtn.hidden=true;
+      el.onlineEndTopBtn.hidden=true;
+    }
     if (msg.isOwner !== undefined) isOwner = !!msg.isOwner;
     if (msg.adminMode !== undefined) adminMode = !!msg.adminMode;
     if (msg.adminSuper !== undefined) adminSuper = !!msg.adminSuper;
@@ -478,13 +504,14 @@
     if (msg.lastRound && !loggedRounds.has(msg.lastRound.round)) {
       loggedRounds.add(msg.lastRound.round);
       logRounds.push(msg.lastRound);
-      renderLog();
     }
     if (msg.players) players = msg.players;
-    if (msg.initialPlayers && Array.isArray(msg.snapshots) && msg.snapshots.length) {
+    if (msg.archive && msg.initialPlayers && Array.isArray(msg.snapshots)) {
+      replayData = {...msg.archive, initialPlayers:msg.initialPlayers, snapshots:msg.snapshots, history:msg.history};
+    } else if (msg.initialPlayers && Array.isArray(msg.snapshots) && (msg.snapshots.length || closedAtEnd)) {
       replayData = {
         room: roomCode,
-        ruleset: ruleset,
+        ruleset: msg.ruleset || ruleset, slots: msg.slots, players: msg.players,
         winner: msg.winner,
         ranking: msg.ranking,
         initialPlayers: msg.initialPlayers,
@@ -493,13 +520,20 @@
         maxRounds: msg.maxRounds
       };
     }
-    renderBoard();
-    renderChoice();
-    renderAdmin();
-
+    // 终局重连包含本人座位。直接恢复战绩，避免在未打开的圆桌中等待揭晓。
+    if (msg.seat !== undefined) {
+      pendingEnd = null;
+      return renderEnd(msg);
+    }
+    if (!msg.lastRound?.events?.length) {
+      renderBoard();
+      renderChoice();
+      renderLog();
+      renderAdmin();
+    }
     if (msg.lastRound) {
       pendingEnd = msg;
-      showReveal(msg.lastRound, true);
+      showReveal(msg.lastRound, true, before);
     } else {
       renderEnd(msg);
     }
@@ -580,6 +614,7 @@
    * ------------------------------------------------------------------ */
 
   function renderAdmin() {
+    if (!el.onlineReveal.hidden) return;
     if (!el.adminToggleBtn || !el.adminPanel) return;
 
     el.adminToggleBtn.hidden = !isOwner;
@@ -913,16 +948,7 @@
 
     if (selectedOption && selectedOption.needsTarget &&
         p.alive && seat !== controlSeat) {
-      if (selectedOption.needsTwoTargets) {
-        const idx = selectedTargets.indexOf(p.id);
-        if (idx >= 0) selectedTargets.splice(idx, 1);
-        else {
-          if (selectedTargets.length >= 2) selectedTargets.shift();
-          selectedTargets.push(p.id);
-        }
-      } else {
-        selectedTarget = p.id;
-      }
+      pickTarget(p.id);
       renderChoice();
       renderBoard();
       return;
@@ -948,12 +974,15 @@
     openAdminContextMenu(seat, event);
   }
   function renderCircleBoard() {
-    let centerMode = "选择技能：点击卡牌或按字母键";
-    let centerHint = "Enter 确认 / Esc 取消";
+    let centerMode = "选择技能：单击或按 " + BoBoZanHotkeys.modifierLabel("skillModifier") + "技能键";
+    let centerHint = BoBoZanHotkeys.modifierLabel("confirmModifier") + "Enter 确认 / Esc 取消";
     if (adminMode && isOwner) {
       centerHint = "Shift+左键切换角色 · 右键修改攒/HP/技能 · Esc 关闭";
     }
-    if (selectedOption && selectedOption.needsTarget) {
+    if (watching()) {
+      centerMode="观战中";
+      centerHint=spectatorMode?"点击下一回合观看电脑对局":"等待其他玩家出招";
+    } else if (selectedOption && selectedOption.needsTarget) {
       centerMode = "选择目标：点击头像或数字键";
       centerHint = "已选「" + selectedOption.name + "」 · Esc 取消";
     } else if (adminMode && controlSeat != null && controlSeat !== mySeat) {
@@ -969,10 +998,12 @@
       ruleset: ruleset,
       mySeat: controlSeat,
       activeSeat: controlSeat,
+      option: submitted ? null : selectedOption,
       selectedTarget: selectedTarget,
       selectedTargets: selectedTargets,
       adminSeats: adminSeats,
       adminMode: adminMode,
+      movedSeats,
       roles: roles,
       centerMode: centerMode,
       centerHint: centerHint,
@@ -983,9 +1014,10 @@
   }
 
   function renderBoard() {
+    if (!el.onlineReveal.hidden) return;
     el.gameScreen.classList.toggle("duel-layout", players.length === 2);
     if (el.onlineSaveTopBtn) {
-      el.onlineSaveTopBtn.hidden = !(roomCode && (started || gameover));
+      el.onlineSaveTopBtn.hidden = closedAtEnd || !(roomCode && (started || gameover));
     }
     if (el.onlineEndTopBtn) {
       el.onlineEndTopBtn.hidden = !(isOwner && started && !gameover);
@@ -998,85 +1030,13 @@
       el.onlineSpectatorExitBtn.textContent = isOwner ? "强制结束本局" : "退出观战";
     }
     if (!players.length) return;
-    if (window.BoBoZanBoard && BoBoZanBoard.getSettings().layout === "circle") {
-      renderCircleBoard();
-      return;
-    }
-    el.onlineArena.className = "arena arena-" + players.length;
-    el.onlineArena.innerHTML = "";
-
-    const arenaOrder = players.map(function (_, i) { return i; }).sort(function (a, b) {
-      const aliveA = players[a].alive ? 0 : 1;
-      const aliveB = players[b].alive ? 0 : 1;
-      return (aliveA - aliveB) || (a - b);
-    });
-    arenaOrder.forEach(function (index) {
-      const p = players[index];
-      const card = document.createElement("article");
-      const isMe = index === controlSeat;
-      const active = isMe && myTurn && !submitted && !gameover;
-      card.className = "player-card" +
-        (p.alive ? "" : " is-dead") +
-        (active ? " is-turn" : "");
-
-      let hpPips = "";
-      for (let i = 0; i < 6; i++) {
-        hpPips += '<span class="hp-pip' + (i < p.hp ? " is-full" : "") + '"></span>';
-      }
-
-      const chips = [];
-      if (!p.alive) chips.push('<span class="status-chip status-dead">已倒下</span>');
-      if (p.infinity) chips.push('<span class="status-chip status-inf">无限攒</span>');
-      if (p.fistsReceived) chips.push('<span class="status-chip">' + (p.hasFist ? "👊 持拳" : "已用拳") + "</span>");
-      if (p.flaw > 0) chips.push('<span class="status-chip status-flaw">破绽 ×' + p.flaw + "</span>");
-      if (p.pendingFlaw > 0) chips.push('<span class="status-chip status-flaw-pending">破绽待生效 ×' + p.pendingFlaw + "</span>");
-      if (!chips.length) chips.push('<span class="status-chip status-none">正常</span>');
-
-      let secret = "";
-      if (p.connected === false) secret = "离线 · AI 托管";
-      else if (movedSeats.has(index) || (isMe && submitted)) secret = "已出招";
-      else if (p.isAI && !gameover) secret = "电脑";
-
-      const role = p.isAI
-        ? (p.connected === false ? "OFFLINE · AI" : ("CPU" + (p.personalityName ? " · " + p.personalityName : "")))
-        : (isMe ? "YOU" : "PLAYER " + (index + 1));
-
-      card.innerHTML =
-        '<div class="player-head">' +
-          '<div class="avatar avatar-' + (index % 4) + '">' + escapeHtml(p.name.slice(0, 1)) +
-            (ruleset === "melee" ? "" : BoBoZanBoard.temporaryBadgeHtml(p)) + "</div>" +
-          '<div class="player-id">' +
-            '<div class="player-name">' + escapeHtml(p.name) + "</div>" +
-            '<div class="player-role">' + role + "</div>" +
-          "</div>" +
-          '<div class="zan-badge' + (p.infinity ? " is-inf" : "") + '">' +
-            '<span class="zan-coin"></span><span class="zan-num">' + (p.infinity ? "∞" : p.zan) + "</span>" +
-          "</div>" +
-        "</div>" +
-        '<div class="hp-row"><span class="hp-label">HP</span><div class="hp-pips">' + hpPips + '</div><span class="hp-num">' + p.hp + "/6</span></div>" +
-        '<div class="status-row">' + chips.join("") + "</div>" +
-        '<div class="card-foot"><span class="secret-tag">' + secret + "</span><span class=\"defense-tag\"></span></div>";
-
-      if (adminMode) card.className += " role-" + (p.role || (p.isAI ? "machine" : "player"));
-      const avatar = card.querySelector(".avatar");
-      if (avatar) {
-        avatar.addEventListener("click", function (event) { handleSeatClick(index, event); });
-        avatar.addEventListener("contextmenu", function (event) {
-          if (adminMode && isOwner) {
-            event.preventDefault();
-            handleSeatContextMenu(index, event);
-          }
-        });
-      }
-
-      el.onlineArena.appendChild(card);
-    });
-
+    renderCircleBoard();
     el.onlineRound.textContent = "第 " + round + " 回合";
-    el.onlinePhase.textContent = gameover ? "对局结束" : (submitted ? "等待其他玩家" : "选择操作");
+    el.onlinePhase.textContent = gameover ? "对局结束" : watching() ? "观战中" : (submitted ? "等待其他玩家" : "选择操作");
   }
 
   function renderLog() {
+    if (!el.onlineReveal.hidden) return;
     if (!logRounds.length) {
       el.onlineLog.innerHTML = '<div class="empty-log">出招后，这里会显示每一步结算。</div>';
       el.onlineLogTag.textContent = "等待出招";
@@ -1122,6 +1082,7 @@
   }
 
   function setControlSeat(seat) {
+    delete el.onlineActionGrid.dataset.invalid;
     controlSeat = seat;
     submitted = seat != null && movedSeats.has(seat);
     myTurn = !gameover && seat != null && players[seat] && players[seat].alive;
@@ -1133,45 +1094,28 @@
     renderAdmin();
   }
 
-  function buildDisplayOptions(p, legal) {
-    const legalMap = new Map();
-    legal.forEach(function (opt) { legalMap.set(opt.type + (opt.dual ? ":dual" : ""), opt); });
-    const others = players.filter(function (x) { return x.alive && x.id !== p.id; });
-    const list = [];
+  function watching() {
+    return started && !gameover && currentPlayer()?.alive===false && controlSeat===mySeat;
+  }
 
-    function add(type, extra) {
-      extra = extra || {};
-      const def = Engine.ACTIONS[type];
-      if (!def) return;
-      if (extra.dual && players.length < 3) return;
-      if (extra.dual && others.length < 2) return;
-      if (!Engine.allowedInRuleset(ruleset, type)) return;
-      if (p.flaw > 0 && type !== "selfdestruct" && type !== "noop") return;
-      if (type === "zanInf" && p.infinity) return;
-      const legalOpt = legalMap.get(type + (extra.dual ? ":dual" : ""));
-      const { brief, desc } = BoBoZanSkills.getSkill(type);
-      list.push({
-        type: type,
-        name: def.name,
-        category: def.category,
-        brief: brief,
-        desc: desc,
-        cost: legalOpt ? legalOpt.cost : (p.infinity ? 0 : (extra.cost != null ? extra.cost : def.cost)),
-        needsTarget: legalOpt ? legalOpt.needsTarget : def.target === "enemy",
-        needsTwoTargets: !!extra.needTwoTargets,
-        dual: !!extra.dual,
-        disabled: !legalOpt
-      });
-    }
-
-    for (const type of BoBoZanSkills.getGroups().flatMap(group => group.types)) {
-      add(type);
-      if (type === "qiang") add(type, { dual: true, needTwoTargets: true, cost: 2 });
-    }
-    return list;
+  function watchRound() {
+    if(!watching()) return;
+    el.onlineConfirm.disabled=true;
+    const waiting=players.filter((p,i)=>p.alive && !p.isAI && !movedSeats.has(i)).length;
+    BoBoZanPicker.watch(el.onlineActionGrid,players,mySeat,{
+      leave:()=>el.onlineLeaveBtn.click(),
+      scheduled:scheduledClose,
+      changeSchedule:isOwner ? enabled=>send({type:"schedule_close",enabled}) : null,
+      waiting:!el.onlineReveal.hidden && !el.onlineReveal.classList.contains("motion-complete")?"正在播放回合结算":spectatorMode?"点击下一回合继续观看电脑对局":
+        waiting?"等待 "+waiting+" 名玩家出招":"等待结算"
+    });
   }
 
   function renderChoice() {
+    if (!el.onlineReveal.hidden) return;
+    el.onlineActionGrid.inert = false;
+    el.onlineActionGrid.closest(".choice-panel").classList.remove("watching");
+    if(watching()) return watchRound();
     if (spectatorMode && started && !gameover) {
       el.onlineChoiceTitle.textContent = "观看模式";
       el.onlineChoiceHint.textContent = "所有真人已阵亡，AI 会继续对局；点击「下一回合」或按 Enter 观看。";
@@ -1230,7 +1174,7 @@
       el.onlineChoiceTitle.textContent = "已出招";
       el.onlineChoiceHint.textContent = "等待其他玩家出招，服务器结算后会公布结果。";
       el.onlineChoiceTag.textContent = "等待";
-      el.onlineActionGrid.innerHTML = '<div class="empty-log">已锁定，等待结算…</div>';
+      el.onlineActionGrid.inert = true;
       el.onlineTargetArea.hidden = true;
       el.onlineSelected.textContent = "—";
       el.onlineConfirm.disabled = true;
@@ -1240,13 +1184,15 @@
     el.onlineChoiceTitle.textContent = "你的回合";
     el.onlineChoiceHint.textContent = p.flaw > 0
       ? "你处于破绽：本回合只能自爆或无行动。"
-      : "点击操作卡；需要目标的技能会弹出目标选择。";
+      : BoBoZanHotkeys.desktop()
+        ? BoBoZanHotkeys.modifierLabel("skillModifier") + "技能键或方向键选招 · 数字选人 · Esc 取消 · " +
+          BoBoZanHotkeys.modifierLabel("confirmModifier") + "Enter 确认"
+        : "点击技能，需要目标时再选择玩家。";
     el.onlineChoiceTag.textContent = "你的座位 " + (mySeat + 1);
 
     const mirror = mirrorState();
-    const legal = Engine.getLegalActions(mirror, p.id);
-    const options = buildDisplayOptions(p, legal);
-    displayedOptions = options;
+    displayedOptions = BoBoZanPicker.optionsFor(mirror,p);
+    const legal = displayedOptions.filter(opt=>!opt.disabled);
 
     if (selectedOption && !legal.some(function (o) {
       return o.type + (o.dual ? ":dual" : "") === selectedOption.type + (selectedOption.dual ? ":dual" : "");
@@ -1256,56 +1202,12 @@
       selectedTargets = [];
     }
 
-    const scroll = el.onlineActionGrid.scrollTop;
-    el.onlineActionGrid.innerHTML = "";
-    if (ruleset !== "melee") {
-      const temporary = legal.find(opt => opt.type === "useTemporary");
-      BoBoZanBoard.renderTemporarySlot(el.onlineActionGrid, p, temporary,
-        selectedOption?.type === "useTemporary", () => selectDisplayedOption(temporary, p));
-    }
-    const groups = BoBoZanSkills.getGroups();
-    const groupOf = {};
-    groups.forEach(function (g) { g.types.forEach(function (t) { groupOf[t] = g.key; }); });
-    const rows = {};
-    groups.forEach(function (g) { rows[g.key] = []; });
-    options.forEach(function (opt) {
-      const key = groupOf[opt.type] || "utility";
-      if (!rows[key]) rows[key] = [];
-      rows[key].push(opt);
-    });
-    groups.forEach(function (g) {
-      if (!rows[g.key] || !rows[g.key].length) return;
-      const row = document.createElement("div");
-      row.className = "action-row";
-      row.innerHTML = '<div class="action-row-label" title="' + escapeHtml(g.desc || "") + '">' + escapeHtml(g.name) + "</div>" +
-        '<div class="action-row-cards"></div>';
-      const cardBox = row.querySelector(".action-row-cards");
-      rows[g.key].forEach(function (opt) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "action-card cat-" + opt.category +
-          (selectedOption && opt.type === selectedOption.type && opt.dual === selectedOption.dual ? " is-selected" : "");
-        btn.disabled = opt.disabled;
-        btn.innerHTML =
-          '<span class="action-top"><span class="action-name"><span class="action-key">' +
-            escapeHtml((window.BoBoZanHotkeys && window.BoBoZanHotkeys.shortcutFor(opt.type, opt.dual)) || "") +
-            "</span>" + (Engine.ACTIONS[opt.type].icon || "") + escapeHtml(opt.name) + "</span>" +
-          '<span class="action-cost">' + (opt.cost === 0 ? "免费" : opt.cost + " 攒") + "</span></span>" +
-          '<span class="action-brief">' + escapeHtml(opt.brief || "") + "</span>" +
-          '<span class="action-desc">' + escapeHtml(opt.desc || "") + "</span>";
-        btn.addEventListener("click", function () {
-          if (opt.disabled) return;
-          selectDisplayedOption(opt, p);
-        });
-        if (window.BoBoZanSkillTooltip) {
-          window.BoBoZanSkillTooltip.attach(btn, opt);
-        }
-        cardBox.appendChild(btn);
-      });
-      el.onlineActionGrid.appendChild(row);
-    });
-    el.onlineActionGrid.scrollTop = scroll;
+    BoBoZanPicker.render(el.onlineActionGrid, displayedOptions, p, selectedOption,
+      ruleset === "melee", opt => selectDisplayedOption(opt, p));
 
+    if (el.onlineActionGrid.dataset.invalid) {
+      el.onlineChoiceHint.textContent = "预选位置不可用，换招后再确认";
+    }
     renderTargetArea(p);
     renderSelectedLine();
     el.onlineConfirm.disabled = !canConfirm();
@@ -1315,9 +1217,7 @@
     selectedOption = opt;
     selectedTarget = null;
     selectedTargets = [];
-    if (opt.needsTwoTargets) {
-      selectedTargets = othersFor(p).slice(0, 2).map(function (x) { return x.id; });
-    } else if (opt.needsTarget) {
+    if (opt?.needsTarget) {
       const others = othersFor(p);
       selectedTarget = others.length === 1 ? others[0].id : null;
     }
@@ -1329,6 +1229,18 @@
     return players.filter(function (x) { return x.alive && x.id !== p.id; });
   }
 
+  function pickTarget(id) {
+    if (selectedOption.type!=="qiang") {
+      selectedTarget=id;
+      return;
+    }
+    const ids=selectedTarget ? [selectedTarget] : selectedTargets;
+    const gun=BoBoZanPicker.gunTargets(displayedOptions,ids,id);
+    selectedOption=gun.option;
+    selectedTarget=gun.option.dual ? null : gun.targets[0] || null;
+    selectedTargets=gun.option.dual ? gun.targets : [];
+  }
+
   function renderTargetArea(p) {
     if (!selectedOption || !selectedOption.needsTarget) {
       el.onlineTargetArea.hidden = true;
@@ -1337,16 +1249,17 @@
     const others = othersFor(p);
     if (!others.length) { el.onlineTargetArea.hidden = true; return; }
 
-    if (!selectedOption.needsTwoTargets && others.length === 1) {
+    if (!selectedOption.needsTwoTargets && others.length === 1 && selectedTarget) {
       selectedTarget = others[0].id;
       el.onlineTargetArea.hidden = true;
       return;
     }
 
     const multi = selectedOption.needsTwoTargets;
+    const canAdd = selectedOption.type==="qiang" && displayedOptions.some(o=>o.dual && !o.disabled);
     el.onlineTargetArea.hidden = false;
     el.onlineTargetArea.innerHTML =
-      '<div class="target-label">' + (multi ? "选择两名目标（当前 " + selectedTargets.length + "/2）" : "选择目标") + "</div>" +
+      '<div class="target-label">' + (canAdd ? "选择一至两名目标 · 再选取消" : "选择目标") + "</div>" +
       '<div class="target-list">' +
         others.map(function (t) {
           const on = multi ? selectedTargets.indexOf(t.id) >= 0 : selectedTarget === t.id;
@@ -1357,16 +1270,7 @@
     el.onlineTargetArea.querySelectorAll(".target-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         const id = btn.getAttribute("data-target");
-        if (multi) {
-          const idx = selectedTargets.indexOf(id);
-          if (idx >= 0) selectedTargets.splice(idx, 1);
-          else {
-            if (selectedTargets.length >= 2) selectedTargets.shift();
-            selectedTargets.push(id);
-          }
-        } else {
-          selectedTarget = id;
-        }
+        pickTarget(id);
         renderChoice();
         renderBoard();
       });
@@ -1424,53 +1328,28 @@
    * 揭晓 / 结束
    * ------------------------------------------------------------------ */
 
-  function showReveal(roundData, isFinal) {
+  function showReveal(roundData, isFinal, before) {
     revealFinal = !!isFinal;
-    el.onlineRevealTitle.textContent = "第 " + roundData.round + " 回合 · 揭晓";
-    el.onlineRevealPhase.textContent = isFinal ? "最终回合" : "结算完成";
-    el.onlineRevealActions.className = "reveal-actions reveal-" + players.length;
-
-    const order = (roundData.actions || []).map(function (action, index) { return index; }).sort(function (a, b) {
-      const aliveA = roundData.actions[a].aliveAtStart !== false;
-      const aliveB = roundData.actions[b].aliveAtStart !== false;
-      if (aliveA !== aliveB) return aliveA ? -1 : 1;
-      return a - b;
-    });
-
-    el.onlineRevealActions.innerHTML = order.map(function (index) {
-      const action = roundData.actions[index];
-      const p = players[index];
-      const dead = action.aliveAtStart === false;
-      return '<div class="reveal-action cat-' + (dead ? "special" : action.category) + '">' +
-        '<div class="reveal-player">' + escapeHtml(p ? p.name : ("座位 " + (index + 1))) + "</div>" +
-        '<div class="reveal-name">' + escapeHtml(dead ? "死亡" : action.name) + "</div>" +
-        '<div class="reveal-target">' + escapeHtml(dead ? "—" : targetText(action)) + "</div>" +
-      "</div>";
-    }).join("");
-
-    el.onlineRevealLog.innerHTML = (roundData.log || []).map(function (line) {
-      return '<div class="log-line kind-' + (line.kind || "info") + '">' + escapeHtml(line.text) + "</div>";
-    }).join("");
+    el.gameScreen.classList.toggle("duel-layout", players.length === 2);
+    el.onlineRound.textContent = "第 " + roundData.round + " 回合";
     el.onlineRevealBtn.textContent = isFinal ? "查看结果" : (spectatorMode ? "继续下一回合" : "继续");
     if (el.onlineRevealExitBtn) {
       const show = spectatorMode && !isFinal;
       el.onlineRevealExitBtn.hidden = !show;
       el.onlineRevealExitBtn.textContent = isOwner ? "强制结束本局" : "退出观战";
     }
-    window.BoBoZanRevealSlogans?.show($("#onlineRevealSlogan"), players, mySeat, roundData.round);
-    el.onlineReveal.hidden = false;
-  }
-
-  function targetText(action) {
-    if (action.targets && action.targets.length) return "目标 " + action.targets.map(nameOf).join("、");
-    if (action.target) return "目标 " + nameOf(action.target);
-    if (action.category === "defense") return "自身";
-    if (action.type === "selfdestruct") return "邻位";
-    if (action.type === "haixiao" || action.type === "chui" ||
-        action.type === "sheshen" || action.type === "nuke") {
-      return action.aoeForm === "single" ? "单体（唯一敌人）" : "全体敌人";
-    }
-    return "—";
+    window.BoBoZanSlogans?.show($("#onlineRevealSlogan"), players, mySeat, roundData.round);
+    const plan={seat:controlSeat, watch:watchRound, finished:()=>{
+      if(!watching()) return;
+      watchRound();
+      if (!spectatorMode) {
+        el.onlinePhase.textContent="等待其他玩家出招";
+        el.onlineRevealBtn.textContent="查看当前局面";
+      }
+    }, next:()=>isFinal || gameover || spectatorMode || submitted ? null : mirrorState()};
+    BoBoZanMotion.play(el.onlineReveal, roundData, players, mySeat, {before, ruleset, plan,
+      autoContinue:()=>{ if(!isFinal && !gameover) el.onlineRevealBtn.click(); }
+    });
   }
 
   function renderEnd(msg) {
@@ -1495,8 +1374,10 @@
       "</div>";
     }).join("");
 
-    el.onlineRestartBtn.hidden = !isOwner;
-    el.onlineCloseBtn.hidden = !isOwner;
+    el.onlineRestartBtn.hidden = !isOwner || closedAtEnd;
+    el.onlineCloseBtn.hidden = !isOwner || closedAtEnd;
+    if (closedAtEnd) el.onlineEndSub.textContent+=" 房间已关闭，可查看复盘或下载对局。";
+    el.onlineSaveBtn.textContent=closedAtEnd?"下载对局":"保存对局";
     el.onlineReplayBtn.hidden = !replayData;
     el.onlineSaveBtn.hidden = false;
     if (el.onlineSaveMsg) {
@@ -1538,22 +1419,22 @@
     const p = currentPlayer();
     if (!p || !p.alive) return;
 
+    const hotkeys = window.BoBoZanHotkeys;
+    if (event.defaultPrevented || event.isComposing || event.target?.isContentEditable) return;
+    if (!el.onlineReveal.hidden || (el.adminDialog && !el.adminDialog.hidden) || hotkeys.reserveModifier(event)) return;
     if (event.key === "Enter") {
+      event.preventDefault();
+      if (event.repeat || !hotkeys.matchesModifier(event, "confirmModifier")) return;
       if (!el.onlineConfirm.disabled) {
-        event.preventDefault();
         confirmMove();
       }
       return;
     }
     if (event.key === "Escape") {
-      if (selectedTarget != null || selectedTargets.length) {
+      if (selectedOption || el.onlineActionGrid.dataset.invalid) {
+        delete el.onlineActionGrid.dataset.invalid;
         selectedTarget = null;
         selectedTargets = [];
-        renderChoice();
-        renderBoard();
-        return;
-      }
-      if (selectedOption) {
         selectedOption = null;
         renderChoice();
         renderBoard();
@@ -1569,36 +1450,30 @@
       return;
     }
 
-    const hotkeys = window.BoBoZanHotkeys;
+    if (BoBoZanPicker.navigate(event, el.onlineActionGrid)) return;
     if (hotkeys) {
       const opt = hotkeys.actionByKey(displayedOptions, event.key,
         selectedOption ? (selectedOption.type + (selectedOption.dual ? ":dual" : "")) : "", event);
       if (opt) {
         event.preventDefault();
+        if (event.repeat) return;
         selectDisplayedOption(opt, p);
+        BoBoZanPicker.reveal(el.onlineActionGrid);
         return;
       }
     }
 
     if (!selectedOption || !selectedOption.needsTarget) return;
-    const num = Number(event.key);
+    const num = hotkeys.targetIndexFromEvent(event);
     if (!(num >= 1 && num <= 9)) return;
 
     const target = players[num - 1];
     if (!target || !target.alive || target.id === p.id) return;
 
     event.preventDefault();
-    if (selectedOption.needsTwoTargets) {
-      const idx = selectedTargets.indexOf(target.id);
-      if (idx >= 0) selectedTargets.splice(idx, 1);
-      else {
-        if (selectedTargets.length >= 2) selectedTargets.shift();
-        selectedTargets.push(target.id);
-      }
-    } else {
-      selectedTarget = target.id;
-    }
+    pickTarget(target.id);
     renderChoice();
+    renderBoard();
   }
 
   /* ------------------------------------------------------------------ *
@@ -1613,8 +1488,14 @@
         renderChoice();
       }
     });
-    document.addEventListener("bobozan:skillschange", renderChoice);
+    document.addEventListener("bobozan:skillschange", function () {
+      renderBoard();
+      renderChoice();
+    });
+    document.addEventListener("bobozan:hotkeyschange", renderChoice);
     document.addEventListener("keydown", function (event) {
+      if (document.body.classList.contains("settings-open") || event.isComposing) return;
+      if (event.key === "Enter" && (event.defaultPrevented || event.repeat)) return;
       if (event.key === "Escape") {
         closeAdminMenu();
         if (el.adminDialog && !el.adminDialog.hidden) el.adminDialog.hidden = true;
@@ -1630,7 +1511,7 @@
           el.onlineRevealBtn.click();
           return;
         }
-        if (!el.onlineEnd.hidden && isOwner) {
+        if (!el.onlineEnd.hidden && isOwner && !closedAtEnd) {
           event.preventDefault();
           el.onlineRestartBtn.click();
           return;
@@ -1760,7 +1641,20 @@
     el.onlineConfirm.addEventListener("click", confirmMove);
 
     el.onlineRevealBtn.addEventListener("click", function () {
+      const draft=window.BoBoZanMotion?.stop(el.onlineReveal);
       el.onlineReveal.hidden = true;
+      const restored=!gameover && !spectatorMode && !submitted && myTurn &&
+        BoBoZanPicker.restore(el.onlineActionGrid,draft,mirrorState(),controlSeat);
+      if(restored) {
+        selectedOption=restored.option;
+        if(selectedOption.dual) selectedTargets=restored.targets;
+        else selectedTarget=restored.targets[0] || null;
+      }
+      renderBoard();
+      renderLog();
+      renderChoice();
+      BoBoZanPicker.reveal(el.onlineActionGrid);
+      renderAdmin();
       if (spectatorMode && !revealFinal) {
         send({ type: "next_round" });
         return;
@@ -1834,6 +1728,14 @@
     }
 
     el.onlineSaveBtn.addEventListener("click", function () {
+      if (closedAtEnd && replayData) {
+        const a=document.createElement("a");
+        a.download="波波攒_"+roomCode+"_"+Date.now()+".json";
+        a.href=URL.createObjectURL(new Blob([BoBoZanFiles.stringify({...replayData,savedAt:new Date().toISOString()})],{type:"application/json"}));
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+        return;
+      }
       send({ type: "save_game" });
     });
 
@@ -1848,9 +1750,5 @@
     });
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  window.BoBoZanSettings.ready.then(init);
 })();
