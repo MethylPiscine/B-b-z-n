@@ -1,0 +1,715 @@
+{
+  "seed": 20261226,
+  "draw": 0.5,
+  "digest": "847450d4ee3dd0b673dd0e571b4bb5635ac8f9df3c9ccfd4a14b28279b412f39",
+  "games": [
+    {
+      "ruleset": "standard",
+      "n": 2,
+      "actions": [
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        }
+      ]
+    },
+    {
+      "ruleset": "standard",
+      "n": 3,
+      "actions": [
+        {
+          "type": "absorb",
+          "target": "p3"
+        },
+        {
+          "type": "absorb",
+          "target": "p3"
+        },
+        {
+          "type": "zan10"
+        }
+      ]
+    },
+    {
+      "ruleset": "standard",
+      "n": 4,
+      "actions": [
+        {
+          "type": "absorb",
+          "target": "p2"
+        },
+        {
+          "type": "absorb",
+          "target": "p3"
+        },
+        {
+          "type": "absorb",
+          "target": "p2"
+        },
+        {
+          "type": "zan10"
+        }
+      ]
+    },
+    {
+      "ruleset": "standard",
+      "n": 5,
+      "actions": [
+        {
+          "type": "absorb",
+          "target": "p2"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "absorb",
+          "target": "p1"
+        },
+        {
+          "type": "absorb",
+          "target": "p1"
+        },
+        {
+          "type": "zan10"
+        }
+      ]
+    },
+    {
+      "ruleset": "standard",
+      "n": 6,
+      "actions": [
+        {
+          "type": "absorb",
+          "target": "p2"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "absorb",
+          "target": "p1"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "zan10"
+        }
+      ]
+    },
+    {
+      "ruleset": "standard",
+      "n": 7,
+      "actions": [
+        {
+          "type": "absorb",
+          "target": "p2"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "absorb",
+          "target": "p1"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "zan10"
+        }
+      ]
+    },
+    {
+      "ruleset": "standard",
+      "n": 8,
+      "actions": [
+        {
+          "type": "absorb",
+          "target": "p3"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "absorb",
+          "target": "p1"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "zan10"
+        },
+        {
+          "type": "absorb",
+          "target": "p2"
+        }
+      ]
+    },
+    {
+      "ruleset": "melee",
+      "n": 2,
+      "actions": [
+        {
+          "type": "dian",
+          "target": "p2"
+        },
+        {
+          "type": "dian",
+          "target": "p1"
+        }
+      ]
+    },
+    {
+      "ruleset": "melee",
+      "n": 3,
+      "actions": [
+        {
+          "type": "dian",
+          "target": "p2"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        }
+      ]
+    },
+    {
+      "ruleset": "melee",
+      "n": 4,
+      "actions": [
+        {
+          "type": "dian",
+          "target": "p2"
+        },
+        {
+          "type": "dian",
+          "target": "p1"
+        },
+        {
+          "type": "dian",
+          "target": "p2"
+        },
+        {
+          "type": "zan"
+        }
+      ]
+    },
+    {
+      "ruleset": "melee",
+      "n": 5,
+      "actions": [
+        {
+          "type": "dian",
+          "target": "p3"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        }
+      ]
+    },
+    {
+      "ruleset": "melee",
+      "n": 6,
+      "actions": [
+        {
+          "type": "dian",
+          "target": "p3"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        }
+      ]
+    },
+    {
+      "ruleset": "melee",
+      "n": 7,
+      "actions": [
+        {
+          "type": "dian",
+          "target": "p3"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "dian",
+          "target": "p2"
+        },
+        {
+          "type": "dian",
+          "target": "p1"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "dian",
+          "target": "p1"
+        }
+      ]
+    },
+    {
+      "ruleset": "melee",
+      "n": 8,
+      "actions": [
+        {
+          "type": "dian",
+          "target": "p3"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        },
+        {
+          "type": "zan"
+        }
+      ]
+    }
+  ],
+  "reference": {
+    "names": {
+      "P": "ppo:5e-C-32-e01:96:0ff177848f48baf73e728489b1d8e502752ded1a8b05358755c19abc565ff557",
+      "H": "builtin",
+      "J": "local",
+      "D": "dt2"
+    },
+    "order": "HJP",
+    "seed": 3957189254,
+    "common": {
+      "u": [
+        1,
+        0,
+        0.5
+      ],
+      "share": [
+        1,
+        0,
+        0
+      ],
+      "trace": [
+        [
+          [
+            "absorb:p2",
+            "multiplayer",
+            "",
+            false
+          ],
+          [
+            "absorb:p1",
+            "local",
+            "",
+            false
+          ],
+          [
+            "zan",
+            "ppo",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "zan10",
+            "multiplayer",
+            "",
+            false
+          ],
+          [
+            "zan",
+            "local",
+            "",
+            false
+          ],
+          [
+            "qiang:p2",
+            "ppo",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "noop",
+            "dt2",
+            "",
+            false
+          ],
+          null,
+          [
+            "zan",
+            "dt2",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "defense",
+            "dt2",
+            "",
+            false
+          ],
+          null,
+          [
+            "zan",
+            "dt2",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "flash",
+            "dt2",
+            "",
+            false
+          ],
+          null,
+          [
+            "reflect",
+            "dt2",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "sheshen",
+            "dt2",
+            "",
+            false
+          ],
+          null,
+          [
+            "xiwang",
+            "dt2",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "noop",
+            "dt2",
+            "",
+            false
+          ],
+          null,
+          [
+            "zan",
+            "dt2",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "chui",
+            "dt2",
+            "",
+            false
+          ],
+          null,
+          [
+            "zan",
+            "dt2",
+            "",
+            false
+          ]
+        ]
+      ],
+      "rounds": [
+        [
+          [
+            "吸 → 乙",
+            "multiplayer"
+          ],
+          [
+            "吸 → 甲",
+            "local"
+          ],
+          [
+            "攒",
+            "ppo"
+          ]
+        ],
+        [
+          [
+            "十攒",
+            "multiplayer"
+          ],
+          [
+            "攒",
+            "local"
+          ],
+          [
+            "枪 → 乙",
+            "ppo"
+          ]
+        ],
+        [
+          [
+            "无行动",
+            "DP-LP 双人"
+          ],
+          null,
+          [
+            "攒",
+            "DP-LP 双人"
+          ]
+        ],
+        [
+          [
+            "防御",
+            "DP-LP 双人"
+          ],
+          null,
+          [
+            "攒",
+            "DP-LP 双人"
+          ]
+        ],
+        [
+          [
+            "闪避",
+            "DP-LP 双人"
+          ],
+          null,
+          [
+            "反弹",
+            "DP-LP 双人"
+          ]
+        ],
+        [
+          [
+            "摄神",
+            "DP-LP 双人"
+          ],
+          null,
+          [
+            "希望人没事",
+            "DP-LP 双人"
+          ]
+        ],
+        [
+          [
+            "无行动",
+            "DP-LP 双人"
+          ],
+          null,
+          [
+            "攒",
+            "DP-LP 双人"
+          ]
+        ],
+        [
+          [
+            "重锤",
+            "DP-LP 双人"
+          ],
+          null,
+          [
+            "攒",
+            "DP-LP 双人"
+          ]
+        ]
+      ]
+    },
+    "native": {
+      "u": [
+        1,
+        0,
+        0.5
+      ],
+      "share": [
+        1,
+        0,
+        0
+      ],
+      "trace": [
+        [
+          [
+            "absorb:p2",
+            "multiplayer",
+            "",
+            false
+          ],
+          [
+            "absorb:p1",
+            "local",
+            "",
+            false
+          ],
+          [
+            "zan",
+            "ppo",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "zan10",
+            "multiplayer",
+            "",
+            false
+          ],
+          [
+            "zan",
+            "local",
+            "",
+            false
+          ],
+          [
+            "qiang:p2",
+            "ppo",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "noop",
+            "search",
+            "",
+            false
+          ],
+          null,
+          [
+            "zan",
+            "ppo",
+            "",
+            false
+          ]
+        ],
+        [
+          [
+            "nuke",
+            "search",
+            "",
+            false
+          ],
+          null,
+          [
+            "qiang:p1",
+            "ppo",
+            "",
+            false
+          ]
+        ]
+      ],
+      "rounds": [
+        [
+          [
+            "吸 → 乙",
+            "multiplayer"
+          ],
+          [
+            "吸 → 甲",
+            "local"
+          ],
+          [
+            "攒",
+            "ppo"
+          ]
+        ],
+        [
+          [
+            "十攒",
+            "multiplayer"
+          ],
+          [
+            "攒",
+            "local"
+          ],
+          [
+            "枪 → 乙",
+            "ppo"
+          ]
+        ],
+        [
+          [
+            "无行动",
+            "search"
+          ],
+          null,
+          [
+            "攒",
+            "ppo"
+          ]
+        ],
+        [
+          [
+            "核弹",
+            "search"
+          ],
+          null,
+          [
+            "枪 → 甲",
+            "ppo"
+          ]
+        ]
+      ]
+    }
+  }
+}

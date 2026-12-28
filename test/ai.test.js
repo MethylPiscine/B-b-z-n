@@ -6,6 +6,43 @@ const Engine = require("../js/engine.js");
 const AI = require("../js/ai.js");
 const cases = AI.strategies.cases;
 
+test("Hard 模拟分支隔离，完整历史、存档与逐回合复盘保持原样", () => {
+  const files = require("../js/game-files.js");
+  const search = AI.strategies.search;
+  const state = Engine.createGame();
+  const initial = structuredClone(state.players);
+  const snapshots = [];
+  for (let round = 1; round <= 9; round++) {
+    const before = structuredClone(state.players);
+    Engine.resolveRound(state, [{type: round === 9 ? "zan10" : "defense"}, {type:"defense"}]);
+    snapshots.push(files.snapshot(state, before));
+    Engine.beginRound(state);
+  }
+  assert.ok(state.activatedFlaws.length);
+  const save = () => files.stringify(files.match(state, initial, snapshots));
+  const archive = save();
+  const original = structuredClone(state);
+  function freeze(value) {
+    if (!value || typeof value !== "object" || Object.isFrozen(value)) return;
+    Object.freeze(value);
+    Object.values(value).forEach(freeze);
+  }
+  freeze(state);
+  const scores = search.scoreCandidates(state, "p2");
+  assert.ok(scores.length);
+  assert.deepEqual(scores, search.scoreCandidates(original, "p2"));
+  assert.deepEqual(search.choose(state, "p2", () => 0.1), search.choose(original, "p2", () => 0.1));
+  assert.deepEqual(state, original);
+  const replay = files.readMatch(save());
+  const baseline = files.readMatch(archive);
+  assert.equal(replay.history.length, 9);
+  assert.deepEqual(replay.history, original.history);
+  assert.deepEqual(replay.snapshots, baseline.snapshots);
+  for (let round = 1; round <= 10; round++) {
+    assert.deepEqual(files.positionAt(replay, round), files.positionAt(baseline, round));
+  }
+});
+
 /* ------------------------------------------------------------------ *
  * 测试辅助
  * ------------------------------------------------------------------ */

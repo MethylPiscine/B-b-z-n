@@ -4,6 +4,7 @@
     module.exports = factory(require("./ai/table.js"), require("./ai/multiplayer.js"),
       require("./ai/search.js"), require("./ai/heuristic.js"),
       require("./ai/cases.js"), require("./ai/weighted.js"));
+    module.exports.router = require("./ai/router.js");
   } else {
     const ns = root.BoBoZanAI;
     root.BoBoZanAI = factory(ns.table, ns.multiplayer, ns.search, ns.heuristic);
@@ -20,7 +21,7 @@
 
   function choose(state,id,rng,gameSeed) {
     if (level==="table") {
-      const trained = table.choose(state,id,rng);
+      const trained = strategies.table.choose(state,id,rng);
       if (trained) return trained;
     }
     const policy = fallback(state);
@@ -31,7 +32,7 @@
 
   function best(state,id) {
     if (level==="table") {
-      const trained = table.best(state,id);
+      const trained = strategies.table.best(state,id);
       if (trained) return trained;
     }
     return fallback(state).best(state,id);
@@ -40,7 +41,7 @@
   function inspect(state,id,temp) {
     if (level!=="table") return {strategy:level,rows:[],reason:"当前未启用查表策略"};
     const report = {};
-    const dist = table.distribution(state,id,temp,report);
+    const dist = strategies.table.distribution(state,id,temp,report);
     if (dist) {
       const total = dist.raw.reduce((a,b)=>a+b,0);
       return {...report,strategy:"table",rows:dist.options.map((opt,i)=>({

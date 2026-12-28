@@ -77,6 +77,8 @@ const MIME = {
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".bzv": "application/octet-stream",
+  ".bzp": "application/octet-stream",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -99,11 +101,13 @@ function send(res, status, body, type) {
 const sockets = new Map(); // socketId -> { socket, conn }
 let socketCounter = 0;
 
+let catalog;
+const unavailableTables=new Set();
 const rooms = createRoomSystem(function (socketId, obj) {
   logEvent("out", socketId, obj);
   const client = sockets.get(socketId);
   if (client && client.conn) client.conn.send(obj);
-});
+},{unavailableTables});
 
 /* ---------------- HTTP / 静态文件 ---------------- */
 
@@ -121,6 +125,7 @@ const server = http.createServer(function (req, res) {
     return;
   }
 
+  if(pathname==="/models/catalog.json")return send(res,200,JSON.stringify(catalog),MIME[".json"]);
   if (pathname === "/") pathname = "/index.html";
 
   const filePath = path.normalize(path.join(ROOT, pathname));
@@ -136,6 +141,18 @@ const server = http.createServer(function (req, res) {
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
+    if(req.method==="HEAD"){
+      res.writeHead(200,{"Content-Type":MIME[ext],"Content-Length":stat.size});
+      return res.end();
+    }
+    if((ext===".json"||ext===".bzv"||ext===".bzp")&&stat.size>1024*1024) {
+      res.writeHead(200,{"Content-Type":MIME[ext],"Content-Length":stat.size,"Cache-Control":"no-cache"});
+      const stream=fs.createReadStream(filePath);
+      stream.on("error",()=>res.destroy());
+      res.on("close",()=>stream.destroy());
+      stream.pipe(res);
+      return;
+    }
     fs.readFile(filePath, function (readError, data) {
       if (readError) {
         send(res, 500, "Internal Server Error");
@@ -183,9 +200,45 @@ server.on("upgrade", function (req, socket) {
 });
 
 async function startServer() {
-  const table = require("./js/ai/table.js");
-  for (const mode of ["standard","melee"]) await table.preloadServer(mode);
-  server.listen(PORT, HOST, onListening);
+  const workers=require("./js/server/ai-workers").policy();
+  if(workers.invalid)console.warn("[AI] BOBOZAN_AI_WORKERS 仅支持 auto、3、4，已使用自动模式");
+  console.info("[AI] 可用逻辑处理器",workers.available,"· AI 工作线程上限",workers.limit,
+    workers.automatic?"（自动）":"（手动）");
+  const table = require("./js/ai/table-page.js");
+  require("./js/ai").strategies.table=table;
+  const locate=require("./js/strategy-files");
+  catalog=require("./js/server/model-catalog").startCatalog();
+  for(const warning of catalog.warnings)console.warn("[AI]",warning);
+  for (const mode of ["standard","melee"]) {
+    const key=mode==="standard"?"BOBOZAN_CFR_TABLE":"BOBOZAN_CFR_MELEE_TABLE";
+    let official;
+    if(!process.env[key]) {
+      try {
+        locate(catalog,mode);
+        official=mode==="standard"?"cfr":"dp-table";
+      } catch(e) {
+        unavailableTables.add(mode);
+        console.warn("[AI]",mode,e.message,"正式表不可用，保留旧版兼容加载");
+      }
+    }
+    if(!official){await table.preloadServer(mode);continue;}
+    try {
+      const source=await require("./js/ai/auto-runtime").preload(catalog,mode,official,table);
+      console.info("[AI]",mode,source,table.size(mode),"条");
+    } catch(e) {
+      unavailableTables.add(mode);
+      console.warn("[AI]",mode,"默认策略表加载失败",e.message);
+    }
+  }
+  await new Promise((resolve,reject)=>{
+    server.once("error",reject);
+    server.listen(PORT,HOST,()=>{
+      server.removeListener("error",reject);
+      onListening();
+      resolve();
+    });
+  });
+  return server;
 }
 
 function onListening() {
@@ -198,7 +251,7 @@ function onListening() {
   console.log("  联机页 http://localhost:" + PORT + "/online.html");
   console.log("");
 
-  const interfaces = os.networkInterfaces();
+  const interfaces = HOST==="0.0.0.0" ? os.networkInterfaces() : {};
   Object.keys(interfaces).forEach(function (name) {
     (interfaces[name] || []).forEach(function (info) {
       if (info.family === "IPv4" && !info.internal) {
@@ -210,7 +263,8 @@ function onListening() {
   console.log("  Ctrl+C 停止");
 }
 
-startServer().catch(error => {
+module.exports={startServer};
+if(require.main===module) startServer().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

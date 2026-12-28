@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f1e7">
   <title>波波攒 · 同时出招的回合制对战</title>
-  <link rel="stylesheet" href="css/style.css?v=20261214-effects">
+  <link rel="stylesheet" href="css/style.css?v=b544">
   <link rel="stylesheet" href="css/replay.css?v=20261214-t6">
-  <link rel="stylesheet" href="css/round-motion.css?v=20261214-effects">
+  <link rel="stylesheet" href="css/round-motion.css?v=20261226-layout">
   <link rel="stylesheet" href="css/touch-picker.css">
-  <link rel="stylesheet" href="css/test-mode.css?v=20261214-t7">
+  <link rel="stylesheet" href="css/test-mode.css?v=20261226-layout">
 </head>
 <body>
   <div class="app">
@@ -17,7 +17,7 @@
       <button class="brand" id="homeBtn" type="button" aria-label="返回首页">
         <span class="brand-mark">👏</span>
         <span class="brand-text">波波攒</span>
-        <span class="brand-ver">Ver 0.20</span>
+        <span class="brand-ver">Ver 0.30</span>
       </button>
       <div class="top-actions">
         <button class="ghost-btn" type="button" data-open-settings>设置</button>
@@ -34,14 +34,24 @@
           <button class="kicker home-slogan" id="homeKicker" type="button" title="点击换一句" aria-live="polite" disabled>一起来玩波波攒吧！</button>
           <h1 class="hero-title">波波<span class="hero-accent">攒</span></h1>
           <div class="mode-grid" role="group" aria-label="选择对战模式">
-            <button class="mode-card" type="button" data-mode="ai" aria-describedby="aiModeHint">
+            <button class="mode-card" type="button" data-mode="ai" aria-describedby="aiModeHint" aria-controls="multiSetup" aria-haspopup="dialog">
               <span class="mode-icon mode-icon-ai" aria-hidden="true">🤖</span>
               <span class="mode-body">
                 <strong>人机对战·双人模式</strong>
                 <small id="aiModeStatus">和电脑单挑</small>
               </span>
-              <span class="mode-go">开始</span>
+              <span class="mode-go">设置</span>
               <span class="mode-hint" id="aiModeHint">或许...有助于熟悉规则？</span>
+            </button>
+
+            <button class="mode-card" type="button" data-mode="aiMulti" aria-describedby="multiModeHint" aria-controls="multiSetup" aria-haspopup="dialog">
+              <span class="mode-icon mode-icon-ai" aria-hidden="true">🤖</span>
+              <span class="mode-body">
+                <strong>人机对战·多人模式</strong>
+                <small>和电脑混战</small>
+              </span>
+              <span class="mode-go">设置</span>
+              <span class="mode-hint" id="multiModeHint">救命~被人机包围了~咕咕嘎嘎</span>
             </button>
 
             <button class="mode-card" type="button" id="testModeBtn" aria-describedby="testModeHint" aria-controls="testScreen">
@@ -58,13 +68,30 @@
               <span class="mode-icon mode-icon-online" aria-hidden="true">☁️</span>
               <span class="mode-body">
                 <strong>联机模式</strong>
-                <small>哒哒哒哒哒<br>快来波波攒</small>
+                <small>哒哒哒哒哒，快来波波攒</small>
               </span>
               <span class="mode-go">进入</span>
               <span class="mode-hint" id="onlineModeHint">是时候实战了！接招吧，口合！</span>
             </a>
           </div>
         </div>
+        <button type="button" id="modelStatus" aria-haspopup="dialog" aria-controls="modelReport">
+          单机 AI · <span id="modelSummary" aria-live="polite">正在检查</span><span aria-hidden="true"> ›</span>
+        </button>
+        <dialog id="modelReport" aria-labelledby="modelReportTitle">
+          <header>
+            <h2 id="modelReportTitle">单机 AI 策略</h2>
+            <button type="button" class="ghost-btn" id="modelClose">关闭</button>
+          </header>
+          <div class="report-actions">
+            <div role="group" aria-label="查看对局模式">
+              <button type="button" data-mode="standard">标准模式</button>
+              <button type="button" data-mode="melee">肉搏模式</button>
+            </div>
+            <button type="button" id="modelRefresh">重新检查</button>
+          </div>
+          <div id="modelDetails"></div>
+        </dialog>
       </section>
 
       <!-- ============================ 对战 ============================ -->
@@ -148,6 +175,13 @@
           <button class="primary-btn" id="revealContinueBtn" type="button">继续</button>
         </div>
 
+        <div class="round-strip round-rest" aria-label="回合播放控制">
+          <div class="motion-controls">
+            <button type="button" id="pastRounds" disabled>回看已结算回合</button>
+            <button disabled>暂停</button><button disabled>1×</button><button disabled>跳过</button>
+          </div>
+          <button class="primary-btn" disabled>继续下一回合</button>
+        </div>
         <div class="table">
           <section class="panel log-panel">
             <div class="panel-head">
@@ -332,25 +366,9 @@
     </div>
   </div>
 
+  <select id="ruleset" hidden aria-label="默认对局模式"><option value="standard">标准模式</option><option value="melee">肉搏模式</option></select>
   <section id="cfrSettings" class="settings-group" hidden>
-    <h3>策略表选择</h3>
-    <select id="ruleset" hidden aria-label="策略表模式"><option value="standard">标准模式</option><option value="melee">肉搏模式</option></select>
-    <p id="cfrVersion"></p>
-    <div class="setting-row" id="cfrProject" hidden>
-      <select id="cfrRelease" aria-label="项目策略表"></select>
-      <button type="button" class="ghost-btn" id="cfrUseRelease">使用并记住</button>
-    </div>
-    <div class="setting-row">
-      <button type="button" class="ghost-btn" id="cfrRemember" hidden>选择本地文件并记住</button>
-      <button type="button" class="ghost-btn" id="cfrOnce">仅本次使用</button>
-      <input type="file" id="cfrFile" accept=".json,application/json" hidden>
-    </div>
-    <div class="setting-row">
-      <button type="button" class="ghost-btn" id="cfrRetry" hidden>重新读取</button>
-      <button type="button" class="ghost-btn" id="cfrForget" hidden>忘记文件</button>
-    </div>
-    <p id="cfrStatus" role="status"></p>
-    <small id="cfrHelp">选择后立即生效。仅记住文件引用，不保存策略表副本。</small>
+    <h3>双人查表默认温度</h3>
             <div class="setting-row">
               <label for="cfrTemperature">出招温度</label>
               <input id="cfrTemperature" type="range" min="1" max="3" step="0.1" value="1" aria-describedby="cfrTempHint">
@@ -359,23 +377,44 @@
             </div>
   </section>
 
+  <dialog id="multiSetup" aria-labelledby="multiTitle">
+    <form id="multiForm">
+      <header><h2 id="multiTitle">人机对战·多人模式</h2><button class="ghost-btn" id="multiBack" type="button">返回</button></header>
+      <div class="multi-options">
+        <label>对局规则<select id="multiRule"><option value="standard">标准模式</option><option value="melee">肉搏模式</option></select></label>
+        <label>总人数<select id="multiCount"></select></label>
+      </div>
+      <p id="multiIntro">你坐 1 号位。剩两人时，每席按自己的双人策略出招。</p>
+      <div id="multiSeats"></div>
+      <p id="multiNote"></p>
+      <p id="multiMessage" role="status"></p>
+      <footer><button type="button" class="ghost-btn" id="multiReset">恢复默认</button><button class="primary-btn" id="multiStart">开始对局</button></footer>
+    </form>
+  </dialog>
   <script src="js/engine.js?v=20261214-neighbors"></script>
   <script src="js/skill-catalog.js"></script>
   <script src="js/ai/heuristic.js"></script>
   <script src="js/ai/multiplayer.js?v=20261214-duel"></script>
   <script src="js/ai/search.js?v=20261214-multi"></script>
-  <script src="js/ai/table.js?v=20261214-duel"></script>
-  <script src="js/ai.js?v=20261214-duel"></script>
-  <script src="js/board-circle.js?v=20261214-room"></script>
-  <script src="js/settings-ui.js?v=20261213-cfr"></script>
+  <script src="js/ai/table-page.js?v=b64"></script>
+  <script src="js/ai.js?v=20261226-a1"></script>
+  <script src="js/ai/actions.js?v=20261226-a1"></script>
+  <script src="js/ai/seat-random.js?v=20261226-a1"></script>
+  <script src="js/ai/joint-search.js?v=20261226-a2"></script>
+  <script src="js/ai/model-registry.js?v=b541"></script>
+  <script src="js/ai/ppo.js?v=b541"></script>
+  <script src="js/ai/router.js?v=b544"></script>
+  <script src="js/board-circle.js?v=a4"></script>
+  <script src="js/settings-ui.js?v=b544"></script>
   <script src="js/skill-tooltip.js"></script>
   <script src="js/hotkeys.js"></script>
   <script src="js/round-motion.js?v=20261214-effects"></script>
   <script src="js/skill-picker.js?v=20261214-speed"></script>
   <script src="js/game-files.js?v=20261214-t7"></script>
-  <script src="js/replay.js?v=20261214-t7"></script>
+  <script src="js/replay.js?v=20261226-a3"></script>
   <script src="js/reveal-slogans.js"></script>
-  <script src="js/strategy-files.js?v=20261214-speed"></script>
+  <script src="js/ai/bzp.js?v=b64"></script>
+  <script src="js/strategy-files.js?v=b64"></script>
   <dialog id="aiDialog" aria-labelledby="aiTitle">
     <div class="test-row"><h2 id="aiTitle">AI 决策</h2><button class="ghost-btn" id="aiClose">关闭</button></div>
     <div class="branch-fields">
@@ -406,8 +445,13 @@
     <p>各分支仅在本次测试中保留。离开或刷新前，请分别导出需要的对局。</p>
     <div id="branchList"></div>
   </dialog>
-  <script src="js/test-session.js?v=20261214-t7"></script>
-  <script src="js/test-mode.js?v=20261214-t7"></script>
-  <script src="js/ui.js?v=20261214-room"></script>
+  <script src="js/ai/auto-select.js?v=b542"></script>
+  <script src="js/ai/seat-plan.js?v=b543"></script>
+  <script src="js/ai-local.js?v=b64"></script>
+  <script src="js/model-status.js?v=b64"></script>
+  <script src="js/ai-setup.js?v=b544"></script>
+  <script src="js/test-session.js?v=20261226-a3"></script>
+  <script src="js/test-mode.js?v=b544"></script>
+  <script src="js/ui.js?v=b543"></script>
 </body>
 </html>

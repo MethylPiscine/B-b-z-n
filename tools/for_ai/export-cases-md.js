@@ -21,7 +21,7 @@ const fs = require("node:fs");
 const Cases = require("../../js/ai/cases.js");
 const Engine = require("../../js/engine.js");
 
-const OUT_DIR = path.join(__dirname, "..", "..", "xjy2020's Workshop", "策略调试");
+const OUT_DIR = path.join(__dirname, "..", "..", "..", "xjy2020's Workshop", "策略调试");
 const OUT = path.join(OUT_DIR, "案例库_cases.md");
 
 function actionName(type) {

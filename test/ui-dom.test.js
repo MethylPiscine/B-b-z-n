@@ -488,6 +488,10 @@ test("终局直接重连：恢复战绩和复盘，不等待隐藏圆桌上的�
   c.document.getElementById("onlineReplayBtn").click();
   c.document.getElementById("replayNextBtn").click();
   assert.match(c.document.getElementById("replayMeta").textContent,/第 1 回合/);
+  c.document.getElementById("replayCloseBtn").click();
+  c.document.getElementById("onlineRestartBtn").click();
+  assert.equal(c.document.getElementById("lobbyScreen").hidden,true);
+  assert.equal(c.document.getElementById("onlineEnd").hidden,false);
   c.dom.window.close();
 });
 
@@ -1303,6 +1307,7 @@ async function strategyClient(t, refs={}, defaults=JSON.stringify({ruleset:"stan
   const requests=[];
   w.fetch=async (url,options)=>{
     if (url.endsWith("/js/data/settings.json")) return {ok:true,text:async()=>defaults};
+    if(url==="models/catalog.json") return {ok:true,json:async()=>JSON.parse(read(url))};
     requests.push({url,options});
     const mode=url.includes("melee")?"melee":"standard";
     const E=require("../js/engine.js"), state=E.createGame({ruleset:mode});
@@ -1310,59 +1315,37 @@ async function strategyClient(t, refs={}, defaults=JSON.stringify({ruleset:"stan
     const json={...table.metadata(mode),entries:[{key:table.stateKey(state,0),avg}]};
     return {ok:true,blob:async()=>new Blob([JSON.stringify(json)])};
   };
-  for(const path of ["js/board-circle.js","js/settings-ui.js","js/strategy-files.js"]) w.eval(read(path));
+  for(const path of ["js/board-circle.js","js/settings-ui.js","js/ai/model-registry.js","js/strategy-files.js"]) w.eval(read(path));
   await flush();
   return {w,table,requests,get:id=>d.getElementById(id)};
 }
 
-test("单机策略引用按模式保存相对路径，刷新重读，忘记只影响当前模式",async t=>{
-  const {w,get,requests,table}=await strategyClient(t);
+test("旧本地句柄与相对路径均不请求，设置页保留温度",async t=>{
+  const {w,get,requests}=await strategyClient(t,{cfrStandard:{id:"old",name:"old.json"},cfrMelee:"training/outputs/releases/old.json"});
   w.BoBoZanSettings.open();
-  get("cfrUseRelease").click();await flush();
-  const ref="training/outputs/releases/cfr_standard(1e3,1e5,7).json";
-  assert.equal(requests[0].url,ref);
-  assert.equal(requests[0].options.cache,"no-store");
-  assert.equal(table.size(),1);
-  get("settingsSaveBtn").click();
-  const prefs=JSON.parse(w.localStorage.bobozan_ui);
-  assert.equal(prefs.cfrStandard,ref);
-  assert.ok(!w.localStorage.bobozan_ui.includes("entries"));
-  const next=await strategyClient(t,prefs);
-  assert.equal(next.table.size(),1);
-  next.w.BoBoZanSettings.open();
-  next.w.document.querySelector('[data-setting="ruleset"][data-value="melee"]').click();
-  next.get("cfrUseRelease").click();await flush();
-  assert.equal(next.table.size("melee"),1);
-  assert.match(next.w.BoBoZanBoard.getSettings().cfrMelee,/dp_lp_melee/);
-  next.get("cfrForget").click();
-  assert.equal(next.w.BoBoZanBoard.getSettings().cfrMelee,null);
-  assert.equal(next.w.BoBoZanBoard.getSettings().cfrStandard,ref);
-});
-
-test("策略引用拒绝任意地址，失败时保留当前策略并分别显示规则日期",async t=>{
-  const {w,get,requests,table}=await strategyClient(t,{cfrStandard:"https://example.org/a.json"});
+  for(const id of ["cfrFile","cfrRemember","cfrUseRelease","cfrRelease","cfrForget"]) assert.equal(get(id),null);
+  const temp=get("cfrTemperature");
+  temp.value="2.7";
+  temp.dispatchEvent(new w.Event("input"));
+  get("settingsCloseBtn").click();
+  assert.equal(temp.value,"1");
+  w.BoBoZanSettings.open();
+  temp.value="2.4";
+  temp.dispatchEvent(new w.Event("input"));
   assert.equal(requests.length,0);
-  assert.equal(w.BoBoZanBoard.validStrategyRef("training/outputs/releases/../x.json"),false);
-  w.BoBoZanSettings.open();
-  get("cfrUseRelease").click();await flush();
-  const ref=w.BoBoZanBoard.getSettings().cfrStandard;
-  const bad=new File([JSON.stringify({...table.metadata("standard"),rulesVersion:"2026-12-11",entries:[]})],"old.json");
-  Object.defineProperty(get("cfrFile"),"files",{value:[bad]});
-  get("cfrFile").dispatchEvent(new w.Event("change"));await flush();
-  assert.match(get("cfrStatus").textContent,/2026-12-11.*2026-12-14/);
-  assert.equal(table.size(),1);
-  assert.equal(w.BoBoZanBoard.getSettings().cfrStandard,ref);
-  assert.equal(get("ruleset").disabled,false);
+  get("settingsSaveBtn").click();
+  assert.equal(JSON.parse(w.localStorage.bobozan_ui).cfrTemperature,2.4);
+  assert.equal("cfrStandard" in JSON.parse(w.localStorage.bobozan_ui),false);
+  assert.equal("cfrMelee" in JSON.parse(w.localStorage.bobozan_ui),false);
 });
-
 
 test("页面默认 JSON 加载优先于策略恢复，个人偏好覆盖默认，重置保存后采用文件配置",async t=>{
   const settings=JSON.parse(read("js/data/settings.json")).settings;
   const custom={...settings,ruleset:"melee",theme:"paper",cfrTemperature:2.3,
     cfrMelee:"training/outputs/releases/dp_lp_melee.json",mobileLayout:"tabs",continueMode:"auto"};
   const {w,get,requests}=await strategyClient(t,{theme:"beige",mobileLayout:"bad"},JSON.stringify({version:1,settings:custom}));
-  assert.equal(requests.length,1);
-  assert.equal(requests[0].url,custom.cfrMelee);
+  assert.equal(requests.length,0);
+  delete custom.cfrMelee;
   assert.equal(get("ruleset").value,"melee");
   assert.equal(w.document.documentElement.dataset.theme,"beige");
   assert.equal(w.BoBoZanBoard.getSettings().mobileLayout,"tabs");
@@ -1498,19 +1481,13 @@ test("同回合按传递自爆、引爆、拳风、出拳播放，保留各步�
   assert.equal(frames[3].seats[3].hp,12);
 });
 
-test("过渡期：旧表可用并提示自爆顺序变化，换新后清除提示",async t=>{
-  const {w,get,table}=await strategyClient(t);
-  const E=require("../js/engine.js"),s=E.createGame();
-  w.BoBoZanSettings.open();
-  const avg=E.getLegalActions(s,"p1").map(o=>Number(o.type==="zan"));
-  for(const rulesVersion of ["2026-12-13","2026-12-14"]) {
-    const data={...table.metadata("standard"),rulesVersion,entries:[{key:table.stateKey(s,0),avg}]};
-    Object.defineProperty(get("cfrFile"),"files",{configurable:true,value:[new File([JSON.stringify(data)],"sample.json")]});
-    get("cfrFile").dispatchEvent(new w.Event("change"));await flush();
-    assert.ok(table.lookup(s,"p1"));
-    assert.equal(get("cfrStatus").textContent.includes("自爆先于拳风和出拳"),rulesVersion==="2026-12-13");
-    assert.equal(get("aiModeStatus").textContent.includes("旧策略表"),rulesVersion==="2026-12-13");
-  }
+test("单机双人表只按模型目录加载，重复调用不重复读取",async t=>{
+  const {w,requests,table}=await strategyClient(t);
+  await Promise.all([w.BoBoZanDuelTable("standard"),w.BoBoZanDuelTable("standard"),w.BoBoZanDuelTable("melee")]);
+  assert.equal(requests.length,2);
+  assert.equal(table.size("standard"),1);
+  assert.equal(table.size("melee"),1);
+  assert.ok(requests.every(r=>r.url.startsWith("models/")));
 });
 
 test("拳风动画：只从仍存活的出拳者传出，不从已阵亡的目标传出",t=>{
@@ -1544,7 +1521,7 @@ async function testGameClient(t) {
   w.eval(read("js/settings-ui.js"));
   await w.BoBoZanSettings.ready;
   w.fetch=fetch;
-  w.BoBoZanAI={setLevel(){},strategies:{table:{setTemperature(){}}},choose(state,id){
+  w.BoBoZanAI={setLevel(){},strategies:{table:{setTemperature(){},isReady(){return false;}}},choose(state,id){
     calls.push(id);
     return {type:"defense"};
   }};

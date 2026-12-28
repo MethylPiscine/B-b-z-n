@@ -37,7 +37,8 @@
 .round-strip:not(.motion-complete) .round-slogan { display:none; }
 .settling .choice-panel:not(.planning) .action-grid { opacity:.48; filter:grayscale(.45); }
 .settling .choice-panel:not(.planning) .is-selected { outline:none; box-shadow:none; }
-.settling .choice-panel .confirm-bar,.settling .circle-center,.settling .seat-history,
+.settling .choice-panel .confirm-bar {visibility:hidden;pointer-events:none}
+.settling .circle-center,.settling .seat-history,
 .settling #onlineNextRoundBtn,.settling #onlineSpectatorExitBtn { display:none; }
 .settling .circle-node { cursor:default; }
 .settling .circle-node .mini-status.normal { visibility:hidden; }
@@ -272,4 +273,40 @@
   30% {scale:1; opacity:1}
   56% {scale:1.24; filter:brightness(1.35); opacity:1}
   100% {scale:.08; opacity:0}
+}
+
+/* 同一位置在选招和播放时使用相同外框。原播放条的 hidden 仍控制热键和回合推进。 */
+#gameScreen .round-strip:not([hidden]) + .round-rest { display:none; }
+#gameScreen .round-strip {
+  height:46px; flex:none; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
+  padding-block:5px; scrollbar-width:thin;
+}
+#gameScreen .round-strip .motion-controls { flex:1 1 auto; }
+#gameScreen .round-strip :is(button, .motion-step, .rest-caption) {
+  height:32px; min-height:32px; margin:0;
+}
+#gameScreen .round-strip .primary-btn { min-width:118px; flex:none; }
+#gameScreen .round-strip .round-slogan {
+  min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;
+}
+#gameScreen .round-rest :is(button, .rest-caption) {
+  font:600 12px var(--sans); border:1px solid var(--line); border-radius:9px;
+  background:var(--paper); color:var(--ink-soft); box-shadow:none; white-space:nowrap;
+}
+#gameScreen .round-rest :disabled { opacity:.6; cursor:default; transform:none; }
+#gameScreen .round-rest :is(#pastRounds, .rest-caption) {
+  display:grid; place-items:center; width:166px; min-width:0; padding-inline:3px;
+}
+#gameScreen .round-rest .rest-caption { color:var(--muted); }
+#gameScreen #pastRounds:enabled { color:var(--red-dark); cursor:pointer; }
+#gameScreen #pastRounds:enabled:hover { border-color:currentColor; }
+@media(max-width:700px){
+  #gameScreen .round-strip { padding-inline:4px; }
+  #gameScreen .round-strip .primary-btn { min-width:86px; }
+  #gameScreen .round-strip :is(button,.rest-caption) { font-size:11px; padding-inline:5px; }
+  #gameScreen .round-strip .motion-controls { min-width:175px; }
+  #gameScreen .round-rest :is(#pastRounds,.rest-caption) { flex:1; }
+}
+@media(max-width:360px){
+  #gameScreen .round-rest .motion-controls button:disabled:not(#pastRounds) { display:none; }
 }

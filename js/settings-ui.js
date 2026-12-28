@@ -108,13 +108,12 @@
   // 文件协议通常无法 fetch 本地 JSON。离线时取各组选项的第一项及非选项字段的安全初值。
   Object.assign(Board.DEFAULTS, Object.fromEntries(FIELDS.map(f => [f.key,f.options[0].value])), {
     customColor: "#446e6a", skillModifierKey: "Space", confirmModifierKey: "Space",
-    cfrTemperature: 1, cfrStandard: null, cfrMelee: null
+    cfrTemperature: 1
   });
 
   const sections = [
     ["页面版本", ["deviceMode"]],
     ["技能选择", ["continueMode", "skillLayout", "mobileLayout", "skillModifier", "confirmModifier"]],
-    ["游戏规则", ["ruleset"]],
     ["美术设置", ["theme", "seatPalette", "zanMode", "hpMode"]]
   ];
   let overlay = null;
@@ -139,6 +138,12 @@
   }
 
   function apply(settings) {
+    const temperature=document.getElementById("cfrTemperature");
+    if(temperature&&Board.validTemperature(settings.cfrTemperature)) {
+      temperature.value=settings.cfrTemperature;
+      document.getElementById("cfrTempValue").value=settings.cfrTemperature.toFixed(1);
+      document.dispatchEvent(new Event("bobozan:temperaturechange"));
+    }
     const html = document.documentElement;
     html.dataset.theme = settings.theme;
     html.dataset.device = resolvedDevice(settings);
@@ -190,7 +195,7 @@
           "</div>" +
           '<button class="icon-btn" id="settingsCloseBtn" type="button" aria-label="关闭设置">×</button>' +
         "</div>" +
-        '<p class="settings-lead">导出含当前修改及策略表引用，不含策略表内容。</p>' +
+        '<p class="settings-lead">导出包含当前修改的游戏设置。</p>' +
         '<div class="settings-groups">' +
           sections.map(([title, keys], index) =>
             '<section class="settings-section"><h2>' + title + '</h2><div class="settings-grid">' +
@@ -210,15 +215,12 @@
         "</div>" +
       "</form>";
     const cfrSettings = document.getElementById("cfrSettings");
-    const rules = overlay.querySelector('[data-field="ruleset"]').parentElement;
     if (cfrSettings) {
-      rules.appendChild(cfrSettings);
+      overlay.querySelector('[data-field="skillLayout"]').parentElement.appendChild(cfrSettings);
       cfrSettings.querySelector("#cfrTemperature").addEventListener("input", event => {
         draft.cfrTemperature = event.target.valueAsNumber;
       });
       cfrSettings.hidden = false;
-    } else {
-      rules.insertAdjacentHTML("beforeend", '<section class="settings-group"><h3>策略表选择</h3><p>联机对局由服务器加载策略表。可在首页设置中选择本地双人 AI 策略表。</p></section>');
     }
     document.body.appendChild(overlay);
   }
@@ -226,7 +228,6 @@
   function syncChoices() {
     if (!overlay || !draft) return;
     overlay.querySelector("[data-mobile]").hidden = desktopControls(draft);
-    previewStrategy(draft);
     overlay.querySelectorAll("[data-desktop]").forEach(node => { node.hidden = !desktopControls(draft); });
     overlay.querySelectorAll("[data-record]").forEach(node => {
       const field = node.dataset.record;
@@ -262,7 +263,6 @@
     recording = null;
     overlay.hidden = true;
     document.body.classList.remove("settings-open");
-    previewStrategy(Board.getSettings());
     apply(Board.getSettings());
   }
 
@@ -271,10 +271,6 @@
   }
 
   function saveDraft() {
-    const ruleset = document.getElementById("ruleset");
-    if (ruleset && ruleset.disabled) {
-      return status("请等策略表加载完毕后再保存。");
-    }
     const next = Board.saveSettings(draft);
     draft = Object.assign({}, next);
     apply(next);
@@ -290,9 +286,6 @@
     apply(Object.assign({}, Board.getSettings(), draft));
   }
 
-  function previewStrategy(settings) {
-    document.dispatchEvent(new CustomEvent("bobozan:strategypreview", { detail: settings }));
-  }
 
   function status(message) {
     overlay.querySelector("#settingsStatus").textContent = message;
@@ -302,7 +295,6 @@
     if (fieldsByKey.get(key)?.options.some(item => item.value === value)) return true;
     if (key === "theme") return value === "custom";
     if (key === "customColor") return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
-    if (key === "cfrStandard" || key === "cfrMelee") return Board.validStrategyRef(value);
     if (key === "cfrTemperature") return Board.validTemperature(value);
     if (key === "skillModifierKey" || key === "confirmModifierKey") return Board.validModifier(value);
     return false;
@@ -314,6 +306,8 @@
     if (!values || typeof values !== "object" || Array.isArray(values) || !Object.keys(values).length) {
       throw new Error("找不到设置项");
     }
+    delete values.cfrStandard;
+    delete values.cfrMelee;
     for (const [key, value] of Object.entries(values)) {
       if (!validSetting(key,value)) throw new Error("无效设置项 " + (fieldsByKey.get(key)?.title || key.slice(0,30)));
     }
@@ -341,7 +335,7 @@
     const file = event.target.files[0];
     event.target.value = "";
     if (!file) return;
-    if (file.size > 65536) return status("文件过大，请选择设置 JSON，策略表请在游戏规则中加载。");
+    if (file.size > 65536) return status("文件过大，请选择设置 JSON。");
     const previous = draft;
     try {
       const text = await file.text();
@@ -385,9 +379,7 @@
       syncChoices();
       apply(Object.assign({}, Board.getSettings(), draft));
     });
-    document.addEventListener("bobozan:strategyref", ({detail}) => {
-      if (draft) Object.assign(draft, detail);
-    });
+
     const input = overlay.querySelector("#settingsImportFile");
     input.addEventListener("change", importSettings);
     overlay.querySelector("#settingsImportBtn").addEventListener("click", () => input.click());
@@ -475,7 +467,7 @@
     bind();
   }
 
-  // 设置初始化完成后再启用单机、联机和策略恢复，避免按临时规则开局。
+  // 设置初始化完成后再启用单机和联机，避免按临时规则开局。
   const domReady = document.readyState === "loading"
     ? new Promise(resolve => document.addEventListener("DOMContentLoaded", resolve, {once:true}))
     : Promise.resolve();

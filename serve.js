@@ -23,6 +23,8 @@ const MIME = {
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".bzp": "application/octet-stream",
+  ".bzv": "application/octet-stream",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -40,6 +42,8 @@ function send(res, status, body, type) {
   res.end(body);
 }
 
+const catalog=require("./js/server/model-catalog").startCatalog();
+for(const warning of catalog.warnings)console.warn("[AI]",warning);
 const server = http.createServer(function (req, res) {
   let pathname;
   try {
@@ -49,6 +53,7 @@ const server = http.createServer(function (req, res) {
     return;
   }
 
+  if(pathname==="/models/catalog.json")return send(res,200,JSON.stringify(catalog),MIME[".json"]);
   if (pathname === "/") pathname = "/index.html";
 
   const filePath = path.normalize(path.join(ROOT, pathname));
@@ -65,6 +70,18 @@ const server = http.createServer(function (req, res) {
     }
 
     const ext = path.extname(filePath).toLowerCase();
+    if(req.method==="HEAD"){
+      res.writeHead(200,{"Content-Type":MIME[ext],"Content-Length":stat.size});
+      return res.end();
+    }
+    if(stat.size>1024*1024&&[".bzp",".bzv",".json"].includes(ext)){
+      res.writeHead(200,{"Content-Type":MIME[ext],"Content-Length":stat.size,"Cache-Control":"no-cache"});
+      const stream=fs.createReadStream(filePath);
+      stream.on("error",()=>res.destroy());
+      res.on("close",()=>stream.destroy());
+      stream.pipe(res);
+      return;
+    }
     fs.readFile(filePath, function (readError, data) {
       if (readError) {
         send(res, 500, "Internal Server Error");

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f1e7">
   <title>波波攒 · 联机房间</title>
-  <link rel="stylesheet" href="css/style.css?v=20261214-effects">
+  <link rel="stylesheet" href="css/style.css?v=20261226-layout">
   <link rel="stylesheet" href="css/replay.css?v=20261214-t6">
   <style>
     .online-app { padding-bottom: 48px; }
@@ -42,6 +42,13 @@
       display: flex; align-items: center; gap: 12px; padding: 13px 14px;
       border: 1px solid var(--line); border-radius: 14px; background: rgba(255,253,248,.75);
     }
+    .slot-row:has(.seat-ai) { flex-wrap:wrap; }
+    .seat-ai { flex:1 0 100%; display:flex; flex-wrap:wrap; gap:8px; border-top:1px solid var(--line); padding-top:10px; }
+    .seat-ai label { display:grid; gap:4px; font-size:12px; color:var(--ink-soft); flex:1 1 108px; min-width:0; }
+    .seat-ai label:last-child:nth-child(3) {flex:0 1 84px}
+    .seat-ai :is(select,input) { width:100%; min-width:0; height:36px; padding:5px; font-size:14px; border:1px solid var(--line); border-radius:9px; background:#fffdf8; color:#372f27; }
+    .seat-ai .bad { color:#ac352c; }
+    #aiReport { margin:6px auto; font-size:13px; color:var(--ink-soft); }
     .slot-seat { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(32,38,46,.07); font-family: var(--serif); font-weight: 700; }
     .slot-main { flex: 1; min-width: 0; }
     .slot-name { font-weight: 700; font-size: 15px; }
@@ -67,7 +74,7 @@
       .lobby-foot .primary-btn { width: 100%; }
     }
   </style>
-  <link rel="stylesheet" href="css/round-motion.css?v=20261214-effects">
+  <link rel="stylesheet" href="css/round-motion.css?v=20261226-layout">
   <link rel="stylesheet" href="css/touch-picker.css">
 </head>
 <body>
@@ -196,9 +203,17 @@
           <button class="primary-btn" id="onlineRevealBtn" type="button">继续</button>
         </div>
 
+        <div class="round-strip round-rest" aria-label="回合播放控制">
+          <div class="motion-controls">
+            <span class="rest-caption">等待本回合结算</span>
+            <button disabled>暂停</button><button disabled>1×</button><button disabled>跳过</button>
+          </div>
+          <button class="primary-btn" disabled>继续下一回合</button>
+        </div>
         <div class="table">
           <section class="panel log-panel">
             <div class="panel-head"><h2>结算记录</h2><span class="panel-tag" id="onlineLogTag">等待出招</span></div>
+            <details id="aiReport" hidden><summary></summary><div></div></details>
             <div id="onlineLog" class="log-list"></div>
           </section>
 
@@ -247,15 +262,15 @@
   <div id="replayOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="replayTitle" hidden></div>
   <script src="js/engine.js?v=20261214-neighbors"></script>
   <script src="js/skill-catalog.js"></script>
-  <script src="js/board-circle.js?v=20261214-room"></script>
-  <script src="js/settings-ui.js"></script>
+  <script src="js/board-circle.js?v=a4"></script>
+  <script src="js/settings-ui.js?v=b544"></script>
   <script src="js/skill-tooltip.js"></script>
   <script src="js/hotkeys.js"></script>
   <script src="js/round-motion.js?v=20261214-effects"></script>
   <script src="js/skill-picker.js?v=20261214-speed"></script>
   <script src="js/game-files.js?v=20261214-t7"></script>
-  <script src="js/replay.js?v=20261214-t7"></script>
+  <script src="js/replay.js?v=20261226-a3"></script>
   <script src="js/reveal-slogans.js"></script>
-  <script src="js/online.js?v=20261214-room"></script>
+  <script src="js/online.js?v=b544"></script>
 </body>
 </html>

@@ -104,6 +104,7 @@
 
 
 /* 测试对局保留原有圆桌、技能区和结算条。 */
+#testControls[inert] {opacity:.55}
 #testControls {
   background:var(--card); color:var(--ink); border:1px solid var(--line);
   border-radius:16px; padding:10px 14px; margin-bottom:10px; box-shadow:var(--shadow-sm);
@@ -142,7 +143,7 @@
   .test-playing #arena:is([data-seats="6"],[data-seats="7"],[data-seats="8"]) {min-height:502px;}
   .test-playing #arena .circle-node {width:114px;}
   .test-playing #arena .circle-center {width:180px;}
-  .test-playing #revealBar {grid-area:playback;flex-wrap:wrap;}
+  .test-playing .round-strip {grid-area:playback;min-width:0;}
   html[data-device=desktop] #gameScreen.test-playing .table {
     grid-area:table;grid-template-columns:minmax(0,1fr);gap:10px;margin:0;
   }

@@ -22,6 +22,9 @@ const Names = require("../data/names.js");
 
 // 存活两人时优先查表，包括多人开局的残局。
 AI.setLevel("table");
+const SeatAI=require("./seat-ai");
+const Plan=require("../ai/seat-plan");
+const R=AI.router;
 
 const MAX_SLOTS = 8;
 const ROUND_TIMEOUT_MS = 90 * 1000;
@@ -134,6 +137,8 @@ function createRoomSystem(send, options) {
     const st = room.state;
     return {
       type: "round_state",
+      aiReport:room.aiReport,
+      deciding:!!room.deciding,
       ruleset: st.ruleset,
       round: st.round,
       maxRounds: st.maxRounds,
@@ -142,7 +147,7 @@ function createRoomSystem(send, options) {
       players: playersPayload(room),
       lastRound: lastRound !== undefined ? lastRound : st.lastRound,
       closeAfterGame: !!room.closeAfterGame,
-      submittedSeats: Array.from(room.moves.keys()),
+      submittedSeats: room.deciding?room.slots.map(s=>s.seat):Array.from(room.moves.keys()),
       spectatorMode: humanSeats(room) === 0 && room.socketIds.size > 0,
       paused: humanSeats(room) === 0 && room.socketIds.size > 0,
       gameover: st.phase === "gameover"
@@ -154,7 +159,7 @@ function createRoomSystem(send, options) {
     const seatInfo = bySocket.get(socketId);
     const mySlot = seatInfo ? room.slots[seatInfo.seat] : null;
     return {
-      type: "room_state",
+      type: "room_state", aiVersion:1,
       ruleset: room.ruleset,
       code: room.code,
       started: room.started,
@@ -163,13 +168,14 @@ function createRoomSystem(send, options) {
       token: mySlot ? mySlot.token || null : null,
       hasPassword: !!room.password,
       slots: room.slots.map(function (s) {
-        return { id: s.id, type: s.type, name: s.name, taken: s.taken, connected: s.type === "ai" || s.connected !== false };
+        return { id: s.id, type: s.type, name: s.name, ai:s.type==="ai"?Plan.preference(s.ai):undefined, taken: s.taken, connected: s.type === "ai" || s.connected !== false };
       })
     };
   }
 
   /* 每个在线成员收到各自的 room_state */
   function broadcastLobby(room) {
+    room.preparing=null;
     room.socketIds.forEach(function (socketId) {
       sendTo(socketId, lobbyPayload(room, socketId));
     });
@@ -209,6 +215,7 @@ function createRoomSystem(send, options) {
   }
 
   function updatePacing(room) {
+    if(room.deciding) return;
     if (!room.started || !room.state) return;
     if (room.state.phase !== "choosing") return;
 
@@ -247,7 +254,7 @@ function createRoomSystem(send, options) {
   function roomMatch(room) {
     return {
       ...Files.match(room.state,room.initialPlayers,room.snapshots,{
-        baseline:room.roundStart
+        baseline:room.roundStart,setup:room.aiSetup
       }),
       room:room.code,
       slots:room.slots.map(s=>({seat:s.seat,type:s.type,name:s.name,
@@ -263,13 +270,14 @@ function createRoomSystem(send, options) {
 
   // 先把完整战绩和复盘交给每位在线玩家，再释放房号。
   function finishGame(room) {
+    room.deciding=null;
     const st=room.state;
     if (room.roundTimer) clearTimeout(room.roundTimer);
     if (room.autoTimer) clearTimeout(room.autoTimer);
     room.roundTimer=room.autoTimer=null;
     room.spectatorPause=false;
     broadcast(room,{
-      type:"gameover",ruleset:st.ruleset,winner:st.winner,ranking:st.ranking,
+      type:"gameover",endedByOwner:!!room.endedByOwner,aiReport:room.aiReport,ruleset:st.ruleset,winner:st.winner,ranking:st.ranking,
       players:playersPayload(room),lastRound:room.lastResult || null,
       ...archiveFields(room),maxRounds:st.maxRounds,roomClosed:!!room.closeAfterGame,
       slots:room.slots.map(s=>({seat:s.seat,type:s.type,name:s.name}))
@@ -278,6 +286,7 @@ function createRoomSystem(send, options) {
   }
 
   function resolveRound(room) {
+    if(room.deciding) return;
     if (room.roundTimer) {
       clearTimeout(room.roundTimer);
       room.roundTimer = null;
@@ -285,6 +294,37 @@ function createRoomSystem(send, options) {
     const st = room.state;
     if (!st || st.phase !== "choosing") return;
 
+    const seats=room.slots.map((s,i)=>st.players[i].alive&&(s.type==="ai"||s.connected===false)?
+      R.normalize(s.type==="ai"?(room.aiSetup?.controls[i]?.ai??s.ai):undefined):null);
+    const beforeRound=playersPayload(room);
+    if(room.routed&&seats.some(Boolean)) {
+      // 锁定本回合的控制权与提交。工作线程只接收引擎状态。
+      const moves=new Map(room.moves),token={},round=st.round;
+      room.deciding=token;
+      const stale=()=>rooms.get(room.code)!==room||room.state!==st||st.phase!=="choosing"||st.round!==round||room.deciding!==token;
+      const calculation=(options.decideAI||SeatAI.decide)(Engine.cloneState(st),seats,room.aiSeed,stale);
+      room.pendingAI=calculation.catch(e=>{
+        if(stale()) return;
+        console.warn("[AI]",room.code,round,e.message);
+        return SeatAI.fallback(st,seats);
+      }).then(rows=>{
+        if(stale()) return;
+        room.deciding=null;
+        const actions=rows.map((r,i)=>r?.action||moves.get(i)||{type:"noop"});
+        const report=rows.map(r=>r&&({
+          seat:r.seat,phase:r.phase,policy:r.policy,strategy:r.strategy,source:r.source,reason:r.reason,
+          config:r.config,key:r.key
+        }));
+        settle(room,actions,beforeRound,report);
+      }).catch(error=>{
+        // 不重复结算可能已经写入历史的回合。
+        if(rooms.get(room.code)!==room||room.state!==st) return;
+        room.deciding=null;
+        console.error("[AI] 回合结算失败",room.code,round,error);
+        broadcast(room,{type:"error",msg:"回合结算失败，请房主结束本局后重开。"});
+      });
+      return;
+    }
     const actions = st.players.map(function (p, i) {
       if (!p.alive) return {type:"noop"};
       const slot = room.slots[i];
@@ -293,14 +333,21 @@ function createRoomSystem(send, options) {
       return room.moves.get(i) || { type: "noop" };
     });
 
-    // 刷新重连也用声明前的公开资源，避免误用结算后的背包或拳状态。
-    room.beforeRound=playersPayload(room);
+    settle(room,actions,beforeRound,null);
+  }
+
+  function settle(room,actions,beforeRound,report) {
+    const st=room.state;
+    room.aiReport=report;
+    room.beforeRound=beforeRound;
     const before=clonePlayers(st.players);
     Engine.resolveRound(st, actions);
     room.moves.clear();
     room.snapshots = room.snapshots || [];
     const sources=room.beforeRound.map(p=>p.isAI?"ai":"manual");
-    room.snapshots.push(Files.snapshot(st,before,room.roundStart,sources));
+    const snapshot=Files.snapshot(st,before,room.roundStart,sources);
+    if(report) snapshot.ai=report;
+    room.snapshots.push(snapshot);
     const last = st.lastRound; // beginRound 会清掉 lastRound，先保存
     room.lastResult = last;
 
@@ -312,23 +359,60 @@ function createRoomSystem(send, options) {
     updatePacing(room);
   }
 
+  function preview(room) {
+    return Engine.createGame({mode:"online",ruleset:room.ruleset,players:room.slots.map(s=>({
+      id:"p"+(s.seat+1),name:s.name,isAI:s.type==="ai"
+    }))});
+  }
+
   function tryStart(room) {
+    if(room.preparing) return;
     if (room.started) return sendTo(room.ownerId, { type: "error", msg: "游戏已经开始了。" });
     if (room.slots.length < 2) return sendTo(room.ownerId, { type: "error", msg: "至少需要 2 个座位才能开始。" });
     const emptyPlayer = room.slots.find(function (s) { return s.type === "player" && !s.taken; });
     if (emptyPlayer) return sendTo(room.ownerId, { type: "error", msg: "还有玩家空位没有加入。" });
 
-    const players = room.slots.map(function (s) {
-      return {
-        id: "p" + (s.seat + 1),
-        name: s.name,
-        isAI: s.type === "ai",
-      };
-    });
+    const state=preview(room);
+    const seats=room.slots.map(s=>s.type==="ai"?Plan.preference(s.ai):null);
+    const routed=room.modern||room.slots.some(s=>s.ai);
+    if(routed) {
+      const fail=msg=>sendTo(room.ownerId,{type:"error",msg});
+      try {
+        for(const c of seats) if(c) SeatAI.validate(state,c);
+        if(room.slots.some(s=>s.ai?.duel==="table")&&(options.unavailableTables?.has(state.ruleset)||!AI.strategies.table.isReady(state.ruleset)))
+          throw Error("服务器双人表未就绪，请检查模型或更换双人策略");
+      } catch(e) {return fail(e.message);}
+      const needsDP=seats.some(c=>c?.duel==="dp-lp"||R.isD(c?.multi));
+      const lock=seats.some(c=>Plan.automatic(c)||["dp-table","cfr"].includes(c?.duel));
+      if(lock||needsDP||seats.some(c=>[c?.multi,c?.duel].includes("ppo96"))) {
+        const token=room.preparing={};
+        const ready=lock?SeatAI.lock(state,seats,()=>room.preparing!==token):needsDP?SeatAI.prepare(state,seats,()=>room.preparing!==token):R.prepare(state,seats);
+        ready.then(resolved=>{
+          if(rooms.get(room.code)!==room||room.preparing!==token) return;
+          room.preparing=null;
+          begin(room,state,lock?resolved:seats,routed);
+        },e=>{
+          if(rooms.get(room.code)!==room||room.preparing!==token) return;
+          room.preparing=null;
+          console.warn("[AI]",e.message);
+          fail(lock?"指定策略未就绪，请检查模型或改选自动选择":needsDP?"DP-LP 或同局模型加载或校验失败，请检查服务器模型":"PPO 96 加载或校验失败，请检查服务器模型");
+        });
+        return;
+      }
+    }
+    begin(room,state,seats,routed);
+  }
+
+  function begin(room,state,seats,routed) {
     if (room.autoTimer) { clearTimeout(room.autoTimer); room.autoTimer = null; }
-    room.state = Engine.createGame({ mode: "online", ruleset: room.ruleset, players: players });
+    room.state=state;
+    room.routed=routed;
+    room.aiReport=null;
+    room.endedByOwner=false;
     // 每次开局独立采样，断线重连保留原种子。服务端 --seed 可复现整个序列。
     room.aiSeed = Math.floor(Math.random()*0x100000000);
+    room.aiSetup=routed?{...Files.position(state,{seed:room.aiSeed,controls:seats.map(ai=>
+      ai?{default:"ai",ai,preset:null}:{default:"manual",preset:null})}),randomProtocol:"match-v1"}:null;
     room.initialPlayers = clonePlayers(room.state.players);
     room.roundStart = room.initialPlayers;
     room.snapshots = [];
@@ -348,8 +432,15 @@ function createRoomSystem(send, options) {
       const pad = function (n) { return String(n).padStart(2, "0"); };
       const name = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) +
         "_" + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + ".json";
-      const file = path.join(saveDir, name);
-      fs.writeFileSync(file, Files.stringify(roomMatch(room)), "utf8");
+      let file=path.join(saveDir,name);
+      const data=Files.stringify(roomMatch(room));
+      // 同一秒内来自不同房间或多位玩家的保存请求不能互相覆盖。
+      try {fs.writeFileSync(file,data,{encoding:"utf8",flag:"wx"});}
+      catch(e) {
+        if(e.code!=="EEXIST") throw e;
+        file=path.join(saveDir,name.slice(0,-5)+"_"+crypto.randomUUID()+".json");
+        fs.writeFileSync(file,data,{encoding:"utf8",flag:"wx"});
+      }
       sendTo(socketId, { type: "save_ok", file: file });
     } catch (error) {
       sendTo(socketId, { type: "error", msg: "保存失败：" + error.message });
@@ -361,6 +452,8 @@ function createRoomSystem(send, options) {
   function handle(socketId, message) {
     if (!message || typeof message.type !== "string") return;
     const type = message.type;
+    if((type==="create"||type==="join")&&message.name!=null&&typeof message.name!=="string")
+      return sendTo(socketId,{type:"error",msg:"请输入有效昵称。"});
 
     if (type === "create") {
       if (bySocket.has(socketId)) return sendTo(socketId, { type: "error", msg: "你已经在一个房间里了。" });
@@ -377,6 +470,7 @@ function createRoomSystem(send, options) {
       }
       const room = {
         code: code,
+        modern:message.aiVersion===1,
         ruleset: message.ruleset === "melee" ? "melee" : "standard",
         ownerId: socketId,
         closeAfterGame:false,
@@ -435,7 +529,8 @@ function createRoomSystem(send, options) {
       const seat = room.slots.length;
       const slotType = message.slotType === "ai" ? "ai" : "player";
       const slot = {
-        id: "s" + (seat + 1),
+        id: "s" + (room.slotSerial=(room.slotSerial||1)+1),
+        ai:slotType==="ai"&&message.aiVersion===1?(message.autoSeats===true?Plan.fresh():R.normalize({multi:"hard",duel:"same"})):undefined,
         type: slotType,
         name: slotType === "ai" ? nextAIName(room) : "玩家 " + (seat + 1),
         taken: slotType === "ai",
@@ -446,6 +541,18 @@ function createRoomSystem(send, options) {
       };
       room.slots.push(slot);
       renumber(room);
+      broadcastLobby(room);
+      return;
+    }
+
+    if(type==="set_ai") {
+      const room=roomOf(socketId);
+      const fail=msg=>sendTo(socketId,{type:"error",msg});
+      if(!room||room.ownerId!==socketId||room.started) return fail("仅房主可在大厅配置策略");
+      const slot=room.slots.find(s=>s.id===message.slotId&&s.type==="ai");
+      if(!slot) return fail("电脑座位不存在");
+      try {slot.ai=SeatAI.validate(preview(room),message.ai);}
+      catch(e) {return fail(e.message);}
       broadcastLobby(room);
       return;
     }
@@ -512,7 +619,7 @@ function createRoomSystem(send, options) {
 
       if (room.state && room.state.phase === "gameover") {
         sendTo(socketId, {
-          type: "gameover",
+          type: "gameover",endedByOwner:!!room.endedByOwner,aiReport:room.aiReport,
           ruleset: room.state.ruleset,
           seat: slot.seat,
           winner: room.state.winner,
@@ -547,6 +654,7 @@ function createRoomSystem(send, options) {
       }
       if (room.autoTimer) { clearTimeout(room.autoTimer); room.autoTimer = null; }
       room.started = false;
+      room.deciding=room.pendingAI=room.aiSetup=room.aiReport=null;
       room.closeAfterGame=false;
       room.beforeRound=null;
       room.state = null;
@@ -608,6 +716,8 @@ function createRoomSystem(send, options) {
       if (room.roundTimer) { clearTimeout(room.roundTimer); room.roundTimer = null; }
       if (room.autoTimer) { clearTimeout(room.autoTimer); room.autoTimer = null; }
       room.spectatorPause = false;
+      room.deciding=null;
+      room.endedByOwner=true;
       room.state.phase = "gameover";
       room.state.ranking = Engine.computeRanking(room.state);
       const top = room.state.ranking.filter(function (r) { return r.rank === 1; });
@@ -649,7 +759,7 @@ function createRoomSystem(send, options) {
       const room = roomOf(socketId);
       if (!room || !room.started) return;
       const info = bySocket.get(socketId);
-      if (!info || room.state.phase !== "choosing") return;
+      if (!info || room.deciding || room.state.phase !== "choosing") return;
 
       const seat = message.seat != null ? Number(message.seat) : info.seat;
       const slot = room.slots[seat];
@@ -713,6 +823,7 @@ function createRoomSystem(send, options) {
 
     // 游戏中离开：保留座位与 token，先交给 AI 托管，等待重连
     if (slot) {
+      if(!room.deciding) room.moves.delete(slot.seat);
       slot.socketId = null;
       slot.connected = false;
       broadcast(room, { type: "player_left", seat: slot.seat, name: slot.name });

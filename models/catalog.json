@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "standard": {
+    "00 Hard": [],
+    "01 Joint": [],
+    "04 CFR": [
+      "_v020-1e3"
+    ],
+    "05 D5": [],
+    "06 D8": [],
+    "07 D3": [],
+    "08 DP-LP": [
+      "_v020"
+    ],
+    "09 PPO": [
+      "_5e-C-32-e01-96"
+    ]
+  },
+  "melee": {
+    "00 Joint": [],
+    "03 D5": [],
+    "04 D8": [],
+    "05 D3": [],
+    "06 Hard": [],
+    "07 CFR": [
+      "_v020-1e5",
+      "v020-1e3"
+    ],
+    "08 DP-LP Table": [
+      "_v020"
+    ],
+    "09 DP-LP": [
+      "_v020"
+    ],
+    "PPO": []
+  },
+  "tables": {
+    "cfr_standard(1e3,1e5,7).json": {
+      "mode": "standard",
+      "kind": "04 CFR",
+      "name": "_v020-1e3",
+      "sha256": "10924f9fbf8856a629b7c13cc8121b8fb2003239a462bfe41936ad6df9929a7f",
+      "binary": {
+        "file": "cfr_standard(1e3,1e5,7).bzp",
+        "size": 168866960,
+        "sha256": "ed805ef11c4c467f8d93430c54369e9409e00eaa143abdaee5709df1332752d9"
+      }
+    },
+    "cfr_melee(1e5,3e4,7).json": {
+      "mode": "melee",
+      "kind": "07 CFR",
+      "name": "_v020-1e5",
+      "sha256": "0898969aa461a8aad4ef1fd71577d41258bb7f9abd66ae151ea6e4fe0ce327f8",
+      "binary": {
+        "file": "cfr_melee(1e5,3e4,7).bzp",
+        "size": 51289752,
+        "sha256": "40895c3f77cc3de248ea323cdead403d95300cf1695ec6a02f53d3205dac5fa1"
+      }
+    },
+    "cfr_melee(1e3,3e4,7).json": {
+      "mode": "melee",
+      "kind": "07 CFR",
+      "name": "v020-1e3",
+      "sha256": "4cef9de1023ec0721406c1ccf57d47b3217952161915274c7fcc8f8623a63487",
+      "binary": {
+        "file": "cfr_melee(1e3,3e4,7).bzp",
+        "size": 51303264,
+        "sha256": "6a921bd859865e29167d0e5b54fc8c5213debbe7cab3b4807ad8d9139e08ba7c"
+      }
+    },
+    "dp_lp_melee.json": {
+      "mode": "melee",
+      "kind": "08 DP-LP Table",
+      "name": "_v020",
+      "sha256": "a074dba90e5332a258f68827034df45341209c3f80ea2cb0e7411f16c4134551",
+      "binary": {
+        "file": "dp_lp_melee.bzp",
+        "size": 25875888,
+        "sha256": "ee860023320374a3b5ddf1628abf33ddf2355486b69495015ad46155ea4e1fed"
+      }
+    }
+  },
+  "registry": {
+    "standard": {
+      "hard": {
+        "id": "hard",
+        "folder": "00 Hard",
+        "priority": 0,
+        "players": null,
+        "type": "builtin",
+        "selected": null
+      },
+      "joint": {
+        "id": "joint",
+        "folder": "01 Joint",
+        "priority": 1,
+        "players": null,
+        "type": "builtin",
+        "selected": null
+      },
+      "cfr": {
+        "id": "cfr",
+        "folder": "04 CFR",
+        "priority": 4,
+        "players": null,
+        "type": "table",
+        "selected": "_v020-1e3",
+        "table": "cfr_standard(1e3,1e5,7).json"
+      },
+      "d5": {
+        "id": "d5",
+        "folder": "05 D5",
+        "priority": 5,
+        "players": null,
+        "type": "shared",
+        "selected": null,
+        "requires": "dp-lp"
+      },
+      "d8": {
+        "id": "d8",
+        "folder": "06 D8",
+        "priority": 6,
+        "players": null,
+        "type": "shared",
+        "selected": null,
+        "requires": "dp-lp"
+      },
+      "d3": {
+        "id": "d3",
+        "folder": "07 D3",
+        "priority": 7,
+        "players": null,
+        "type": "shared",
+        "selected": null,
+        "requires": "dp-lp"
+      },
+      "dp-lp": {
+        "id": "dp-lp",
+        "folder": "08 DP-LP",
+        "priority": 8,
+        "players": null,
+        "type": "values",
+        "selected": "_v020",
+        "file": "dp-lp-v020-standard.bzv"
+      },
+      "ppo96": {
+        "id": "ppo96",
+        "folder": "09 PPO",
+        "priority": 9,
+        "players": null,
+        "type": "weights",
+        "selected": "_5e-C-32-e01-96",
+        "file": "policy-96.json"
+      }
+    },
+    "melee": {
+      "joint": {
+        "id": "joint",
+        "folder": "00 Joint",
+        "priority": 0,
+        "players": null,
+        "type": "builtin",
+        "selected": null
+      },
+      "d5": {
+        "id": "d5",
+        "folder": "03 D5",
+        "priority": 3,
+        "players": null,
+        "type": "shared",
+        "selected": null,
+        "requires": "dp-lp"
+      },
+      "d8": {
+        "id": "d8",
+        "folder": "04 D8",
+        "priority": 4,
+        "players": null,
+        "type": "shared",
+        "selected": null,
+        "requires": "dp-lp"
+      },
+      "d3": {
+        "id": "d3",
+        "folder": "05 D3",
+        "priority": 5,
+        "players": null,
+        "type": "shared",
+        "selected": null,
+        "requires": "dp-lp"
+      },
+      "hard": {
+        "id": "hard",
+        "folder": "06 Hard",
+        "priority": 6,
+        "players": null,
+        "type": "builtin",
+        "selected": null
+      },
+      "cfr": {
+        "id": "cfr",
+        "folder": "07 CFR",
+        "priority": 7,
+        "players": null,
+        "type": "table",
+        "selected": "_v020-1e5",
+        "table": "cfr_melee(1e5,3e4,7).json"
+      },
+      "dp-table": {
+        "id": "dp-table",
+        "folder": "08 DP-LP Table",
+        "priority": 8,
+        "players": null,
+        "type": "table",
+        "selected": "_v020",
+        "table": "dp_lp_melee.json"
+      },
+      "dp-lp": {
+        "id": "dp-lp",
+        "folder": "09 DP-LP",
+        "priority": 9,
+        "players": null,
+        "type": "values",
+        "selected": "_v020",
+        "file": "dp-lp-v020-melee.bzv"
+      },
+      "ppo96": {
+        "id": "ppo96",
+        "folder": "PPO",
+        "priority": null,
+        "players": null,
+        "type": "weights",
+        "selected": null
+      }
+    }
+  },
+  "warnings": []
+}

@@ -146,7 +146,11 @@
       if(goal.opponent!=null && goal.deadline<draft.round) messages.push("淘汰期限早于开局回合");
     }
     draft.players.forEach((p,i)=>{
-      try {F.checkPreset(draft,p,draft.controls[i].preset);}
+      try {
+        const c=draft.controls[i];
+        if(c.ai&&root.BoBoZanLocal) root.BoBoZanLocal.validate(draft,c.ai);
+        F.checkPreset(draft,p,c.preset);
+      }
       catch(e) {messages.push((i+1)+" 号预设失效 · "+e.message);}
     });
     try {F.readPosition({...draft,controls:draft.controls.map(c=>({...c,preset:null}))});}
@@ -368,6 +372,30 @@
     const g=group(box);
     field(g,"name","名字",p.name,v=>p.name=v.trim()||"玩家 "+(active+1));
     field(g,"default","默认出招",c.default,v=>{c.default=v;p.isAI=v==="ai";},{items:[["manual","手动"],["ai","AI"]]});
+    if(root.BoBoZanLocal) {
+      const hadStrategy=c.ai?.duel!=null||c.ai?.multi!=null;
+      const R=root.BoBoZanAI.router;
+      let config;
+      try {config=R.normalize(c.ai,B.getSettings().cfrTemperature??1);}
+      catch {
+        g.append(button("重置无效策略",()=>change(()=>{delete c.ai;})));
+        config=null;
+      }
+      for(const phase of config?["multi","duel"]:[]) {
+        if(d.players.length===2){
+          if(phase==="multi")continue;
+          if(config.duel==="same")config.duel=config.multi==="joint"?"joint":"hard";
+        }
+        const items=R.options(d,phase).map(id=>[id,root.BoBoZanLocal.names[id]]);
+        if(!items.length&&config.multi==="hard") continue;
+        if(!items.length) items.push(["hard","不适用"]);
+        field(g,phase,phase==="multi"?"多人策略":"双人策略",config[phase],v=>{
+          c.ai={...config,[phase]:v};
+          if(phase==="multi"&&config.duel==="table"&&!hadStrategy)
+            c.ai.duel="same";
+        },{items});
+      }
+    }
     field(g,"temperature","AI 温度",c.ai?.temperature??B.getSettings().cfrTemperature??1,v=>c.ai={...c.ai,temperature:v},{min:1,max:3,step:"any"});
     field(g,"silence","沉默阈值",p.silenceThreshold,v=>p.silenceThreshold=v,{min:1,off:!d.developer && p.silenceThreshold===E.DEFAULT_SILENCE_THRESHOLD});
     field(g,"hp","生命",p.hp,v=>{p.maxHp=Math.max(v,p.maxHp);setHealth(p,v);},{max:d.developer?undefined:E.MAX_HP});
@@ -470,6 +498,11 @@
   $("Start").onclick=()=>{
     try {
       const pos=F.readPosition(draft);
+      if(root.BoBoZanLocal) pos.controls.forEach((c,i)=>{
+        if(!c.ai) return;
+        try {root.BoBoZanLocal.validate(pos,c.ai);}
+        catch(e) {throw Error((i+1)+" 号 · "+e.message);}
+      });
       if(live) {
         const apply=live.apply;
         apply(pos);

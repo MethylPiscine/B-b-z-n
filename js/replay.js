@@ -351,6 +351,7 @@
     try {
       if(!start) {
         const pos=F.replayPositions(data,official).extract(round,options);
+        window.BoBoZanTestSession?.restoreAI(pos,data,round);
         return download(pos,"第"+round+"回合选招前局面");
       }
       if(!takeover) return sendToLocal({source,round,options});

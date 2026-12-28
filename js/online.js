@@ -80,6 +80,7 @@
   let mySeat = null;
   let isOwner = false;
   let slots = [];
+  let configurable=false;
   let started = false;
   let gameover = false;
   let spectatorMode = false;
@@ -315,6 +316,10 @@
           showConnect(msg.msg || "重连失败，请重新加入。");
           return;
         }
+        if (started&&!gameover) {
+          el.onlineChoiceHint.textContent=msg.msg||"出错了";
+          return;
+        }
         if (!el.lobbyScreen.hidden) {
           el.lobbyHint.textContent = msg.msg || "出错了";
           el.lobbyHint.className = "online-msg";
@@ -342,6 +347,7 @@
     started = false;
     gameover = false;
     slots = msg.slots || [];
+    configurable=msg.aiVersion===1;
     el.roomCode.textContent = roomCode;
     el.gameRoomCode.textContent = roomCode;
     renderLobby();
@@ -359,6 +365,7 @@
   }
 
   function onRoundState(msg) {
+    showReport(msg);
     delete el.onlineActionGrid.dataset.invalid;
     const before = msg.beforeRound || players;
     ruleset = msg.ruleset || "standard";
@@ -432,6 +439,7 @@
   }
 
   function onGameover(msg) {
+    showReport(msg);
     const before = players;
     BoBoZanMotion.stop(el.onlineReveal);
     if (msg.ruleset) ruleset = msg.ruleset;
@@ -471,6 +479,8 @@
     }
     // 终局重连包含本人座位。直接恢复战绩，避免在未打开的圆桌中等待揭晓。
     if (msg.seat !== undefined) {
+      el.connectScreen.hidden = true;
+      el.lobbyScreen.hidden = true;
       pendingEnd = null;
       return renderEnd(msg);
     }
@@ -491,7 +501,77 @@
    * 大厅
    * ------------------------------------------------------------------ */
 
+  const policyNames={auto:"自动选择",cfr:"CFR","dp-table":"DP-LP 查表",hard:"Hard",same:"与多人一致",joint:"联合搜索",ppo96:"PPO 96",d3:"D3",d5:"D5",d8:"D8",
+    table:"双人查表","dp-lp":"DP-LP",search:"双人搜索",heuristic:"启发式",multiplayer:"Hard"};
+  function showReport(msg) {
+    const box=document.getElementById("aiReport");
+    if(!box) return;
+    const rows=(msg.aiReport||[]).filter(Boolean);
+    const issues=rows.filter(r=>r.reason);
+    box.hidden=!rows.length;
+    box.querySelector("summary").textContent=issues.length?
+      issues.map(r=>(r.seat+1)+" 号 · "+r.reason+" → "+policyNames[r.strategy]).join(" / "):"查看上回合电脑策略";
+    const list=box.querySelector("div");
+    list.replaceChildren();
+    for(const r of rows) {
+      const line=document.createElement("p");
+      line.textContent=(r.seat+1)+" 号 · "+policyNames[r.strategy]+(r.source?" · "+r.source:"");
+      list.append(line);
+    }
+  }
+  function strategyFields(row,slot,index) {
+    const c=slots.length===2&&slot.ai.duel==="same"?
+      {...slot.ai,duel:slot.ai.multi==="joint"?"joint":"hard"}:slot.ai;
+    const box=document.createElement("div");
+    box.className="seat-ai";
+    row.append(box);
+    const multi=["auto","hard","joint"];
+    if(ruleset==="standard"&&slots.length===3) multi.push("ppo96");
+    const duel=["auto",...(slots.length>2?["same"]:[]),...multi.slice(1),"table","dp-lp"];
+    if(ruleset==="melee")duel.push("cfr");
+    if(slots.length>=3)multi.push("d3","d5","d8");
+    const invalid=!multi.includes(c.multi)||!duel.includes(c.duel);
+    const update=ai=>{
+      send({type:"set_ai",slotId:slot.id,ai});
+    };
+    if(invalid) {
+      const warning=document.createElement("span");
+      warning.className="bad";
+      warning.textContent=["d3","d5","d8"].includes(c.multi)&&slots.length<3?"D 系列仅限原始 3～8 人局。":"PPO 96 仅限标准三人局。";
+      box.append(warning);
+      if(isOwner) {
+        const fix=document.createElement("button");
+        fix.className="ghost-btn";
+        fix.textContent="重置本席为自动选择";
+        fix.onclick=()=>update({...c,multi:"auto",duel:"auto"});
+        box.append(fix);
+      }
+      return false;
+    }
+    function add(key,title,choices) {
+      const label=document.createElement("label");
+      const control=document.createElement(choices?"select":"input");
+      if(choices) {
+        for(const id of choices) control.add(new Option(id==="table"?"双人查表 · "+(ruleset==="melee"?"DP-LP":"CFR"):id==="same"&&["d3","d5","d8"].includes(c.multi)?"与多人一致（DP-LP）":policyNames[id],id));
+      } else Object.assign(control,{type:"number",min:1,max:3,step:"any",required:true});
+      control.value=c[key];
+      control.disabled=!isOwner;
+      control.setAttribute("aria-label",(index+1)+" 号 "+title);
+      control.onchange=()=>{
+        if(!control.checkValidity()) {control.reportValidity();control.value=c[key];return;}
+        update({...c,[key]:choices?control.value:control.valueAsNumber});
+      };
+      label.append(title,control);
+      box.append(label);
+    }
+    if(slots.length>2) add("multi","多人策略",multi);
+    add("duel","双人策略",duel);
+    if(["table","cfr","auto"].includes(c.duel)) add("temperature","温度 1～3");
+    return true;
+  }
+
   function renderLobby() {
+    let invalid=false;
     el.roomCode.textContent = roomCode;
     el.closeRoomBtn.hidden = !isOwner;
     el.slotList.innerHTML = "";
@@ -522,6 +602,7 @@
         '<span class="slot-tag ' + tagClass + '">' + tag + "</span>" +
         (isOwner && slot.type === "ai" ? '<button class="slot-load" data-seat="' + index + '" title="随机名字">⭯</button>' : "") +
         (canRemove ? '<button class="slot-remove" data-slot="' + escapeHtml(slot.id) + '">移除</button>' : "");
+      if(configurable&&slot.type==="ai"&&slot.ai&&!strategyFields(row,slot,index)) invalid=true;
       el.slotList.appendChild(row);
     });
 
@@ -541,11 +622,11 @@
     el.startBtn.hidden = !isOwner;
     el.addAiBtn.disabled = slots.length >= 8;
     el.addPlayerBtn.disabled = slots.length >= 8;
-    el.startBtn.disabled = slots.length < 2 ||
+    el.startBtn.disabled = invalid || slots.length < 2 ||
       slots.some(function (s) { return s.type === "player" && !s.taken; });
 
     if (isOwner) {
-      el.lobbyHint.textContent = slots.length < 2
+      el.lobbyHint.textContent = invalid?"请修正不适用的电脑策略。":slots.length < 2
         ? "至少添加 2 个座位。"
         : (slots.some(function (s) { return s.type === "player" && !s.taken; })
           ? "还有玩家空位没有加入，等待玩家用房间号加入。"
@@ -966,6 +1047,7 @@
       el.onlineEndSub.textContent = "后倒下的人更接近胜利。";
     }
 
+    if(msg.endedByOwner)el.onlineEndSub.textContent="房主提前结束了对局。存活玩家先比较血量，再比较攒数。";
     el.onlineEndRanking.innerHTML = (msg.ranking || []).map(function (row) {
       return '<div class="rank-row' + (row.rank === 1 ? " is-first" : "") + '">' +
         '<div class="rank-index">' + row.rank + "</div>" +
@@ -1133,7 +1215,7 @@
       roomCode = "";
       reconnectToken = "";
       send({
-        type: "create",
+        type: "create", aiVersion:1,
         ruleset: document.getElementById("ruleset").value,
         name: displayName(),
         code: (el.createCodeInput.value || "").trim().toUpperCase(),
@@ -1185,7 +1267,7 @@
     el.addAiBtn.addEventListener("click", function () {
       send({
         type: "add_slot",
-        slotType: "ai",
+        slotType: "ai",aiVersion:1,autoSeats:true,
       });
     });
     el.addPlayerBtn.addEventListener("click", function () { send({ type: "add_slot", slotType: "player" }); });
@@ -1255,9 +1337,9 @@
     }
 
     el.onlineRestartBtn.addEventListener("click", function () {
+      // A reconnected host has no lobby data until the server replies.
+      // Only onRoomState can expose the new start button and restored seats.
       send({ type: "restart" });
-      el.onlineEnd.hidden = true;
-      showLobby("已请求重开，等待房主开始。");
     });
 
     function sendCloseRoom() {

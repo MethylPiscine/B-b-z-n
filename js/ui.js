@@ -22,10 +22,7 @@
     document.getElementById("cfrTempValue").value = temperature.valueAsNumber.toFixed(1);
   }
   temperature.addEventListener("input", applyTemperature);
-  document.addEventListener("bobozan:strategypreview", ({detail}) => {
-    temperature.value = detail.cfrTemperature;
-    applyTemperature();
-  });
+  document.addEventListener("bobozan:temperaturechange",applyTemperature);
 
   const $ = function (selector) { return document.querySelector(selector); };
 
@@ -79,6 +76,15 @@
   let mode = "ai";
   let lastMode = "ai";
   let aiSeats = [];
+  const Local=window.BoBoZanLocal;
+  let multiConfig,localSetup,roundAI,generation=0;
+  const explicit=c=>c?.multi!=null||c?.duel!=null;
+  function invalidateAI() {
+    generation++;
+    Local?.stop();
+    $("#testControls").inert=false;
+    roundAI=null;
+  }
   let chooser = 0;
   let pending = [];
   let displayedOptions = [];
@@ -167,6 +173,11 @@
   function takeOverReplay(source,round,options,official) {
     // 先完整建立会话。失败时保留当前对局和播放器。
     const session=window.BoBoZanTestSession.takeover(source,round,options,official);
+    session.controls.forEach((c,i)=>{
+      if(!explicit(c.ai)) return;
+      try {Local.validate(session.state,c.ai);}
+      catch(e) {throw Error((i+1)+" 号 · "+e.message);}
+    });
     let index=replaySources.indexOf(source);
     if(index<0) index=replaySources.push(source)-1;
     branches.push({session,imported:true,from:"复盘 "+(index+1)+" · 第 "+round+" 回合"});
@@ -187,6 +198,7 @@
     activateBranch(branches.length-1);
   }
   function activateBranch(i) {
+    invalidateAI();
     if(test && game.phase==="choosing") {
       branches[activeBranch].selection={selectedOption,selectedTarget,selectedTargets:selectedTargets.slice()};
     }
@@ -219,14 +231,14 @@
   }
   function restart() {
     if(test) forkTest(null);
-    else startGame(lastMode);
+    else {invalidateAI();startGame(lastMode);}
   }
   function branchArchive(i) {
     const {session,from}=branches[i];
     return {...session.match(),branch:{name:branchName(i),from}};
   }
   function archive() {
-    return test ? branchArchive(activeBranch) : Files.match(game,replayInitial,replaySnapshots);
+    return test ? branchArchive(activeBranch) : Files.match(game,replayInitial,replaySnapshots,{setup:localSetup});
   }
   function bindBranches(download) {
     const dialog=$("#branchDialog"),round=$("#branchRound"),seedMode=$("#branchSeedMode");
@@ -385,55 +397,110 @@
     return true;
   }
   function useAI(all=false) {
-    if(!test?.admin || game.phase!=="choosing") return;
+    if(busy || !test?.admin || game.phase!=="choosing") return;
     if(all) test.delegateAll();
     else test.submit(null);
     clearSelection();
     renderAll();
   }
-  function settleTest() {
+  // 无显式策略的旧测试局才需要 training/models，正式对局只使用 Worker 的模型。
+  const legacyLoads=new Map();
+  function legacyTable(){
+    if(!Local||game.players.filter(p=>p.alive).length!==2)return;
+    const mode=game.ruleset,table=AI.strategies.table;
+    if(table.isReady(mode))return;
+    if(!legacyLoads.has(mode))legacyLoads.set(mode,table.loadFromUrl("training/models/"+table.filenames[mode],mode));
+    return legacyLoads.get(mode);
+  }
+  async function settleTest() {
     if(!test?.ready || selectedOption || busy) return;
+    const token=generation;
     try {
+      let rows;
+      const seats=test.controls.map((c,i)=>explicit(c.ai)&&test.decision(i)?.source==="ai"?
+        AI.router.normalize(c.ai,temperature.valueAsNumber):null);
+      const legacy=test.controls.some((c,i)=>!explicit(c.ai)&&test.decision(i)?.source==="ai")&&legacyTable();
+      if(seats.some(Boolean)||legacy) {
+        busy=true;
+        $("#testControls").inert=true;
+        renderAll();
+        if(legacy)await legacy;
+        if(token!==generation) return;
+        if(seats.some(Boolean))rows=await Local.decide(game,seats,test.seed,false,test.setup.randomProtocol);
+        if(token!==generation) return;
+        busy=false;
+        $("#testControls").inert=false;
+      }
       const snap=test.settle((state,id,t,rng)=>{
+        const decision=rows?.find(r=>r?.id===id);
+        if(decision) return decision.action;
         try {
           AI.strategies.table.setTemperature(t??temperature.valueAsNumber);
           return AI.choose(state,id,rng);
         } finally {AI.strategies.table.setTemperature(temperature.valueAsNumber);}
       });
+      if(rows) snap.ai=Local.trace(rows);
       game=test.state;
       clearSelection();
-      $("#testControls").hidden=true;
+      $("#testControls").inert=true;
       playResult(snap.before);
-    } catch(e) {testError(e);}
+    } catch(e) {
+      if(token!==generation) return;
+      busy=false;
+      $("#testControls").inert=false;
+      renderAll();
+      testError(e);
+    }
   }
   function bindInspector() {
     const dialog=$("#aiDialog"),seat=$("#aiSeat"),temp=$("#aiTemp"),apply=$("#aiApply");
-    const names={table:"双人 CFR 策略表",search:"双人前瞻搜索",heuristic:"启发式加权",
+    const names={table:"双人策略表",search:"双人前瞻搜索",heuristic:"启发式加权",
       multiplayer:"多人同步出招模拟"};
     const percent=q=>q>0 && q<.00005?"<0.01%":(100*q).toFixed(2)+"%";
-    function refresh(reset) {
+    let inspection=0;
+    async function refresh(reset) {
+      const ticket=++inspection;
       const i=Number(seat.value),control=test.controls[i],p=game.players[i];
       const current=control.ai?.temperature??temperature.valueAsNumber;
       if(reset) temp.value=current;
       const value=temp.valueAsNumber;
       $("#aiTempValue").textContent=value.toFixed(1);
-      const result=AI.inspect(game,p.id,value);
+      let result;
+      if(explicit(control.ai)){
+        apply.disabled=true;
+        $("#aiRows").replaceChildren();
+        $("#aiSource").textContent="计算中…";
+        try {
+          const seats=test.controls.map((c,j)=>i===j?{...c.ai,temperature:value}:null);
+          if(ticket!==inspection||!test) return;
+          result=(await Local.decide(game,seats,test.seed,true,test.setup.randomProtocol))[i];
+          if(ticket!==inspection) return;
+        } catch(e) {
+          if(ticket===inspection) $("#aiSource").textContent=e.message;
+          return;
+        }
+      } else {
+        const legacy=legacyTable();
+        if(legacy)await legacy;
+        if(ticket!==inspection||!test)return;
+        result=AI.inspect(game,p.id,value);
+      }
       const hit=result.strategy==="table";
       const selected=test.decision(i)?.source==="ai";
       $("#aiTitle").textContent="第 "+game.round+" 回合 · AI 决策";
-      $("#aiSource").textContent=[hit?"命中策略表":"未命中",result.source,result.reason,names[result.strategy]].filter(Boolean).join(" · ");
+      $("#aiSource").textContent=[hit?"命中策略表":result.policy&&result.policy!=="table"?"":"未命中",result.source,result.reason,names[result.strategy]||Local?.names[result.strategy]].filter(Boolean).join(" · ");
       $("#aiHint").textContent=(selected?"本席已交给 AI。":"本席为手动出招，以下为交给 AI 时的策略。")+
-        (hit?"对比原始概率和试算概率。":"回退算法不使用查表温度。")+
-        (result.rows.length?"按技能显示，目标另行决定。":"搜索依赖随机模拟，没有固定概率向量。");
+        (hit?"对比原始概率和试算概率。":"此算法不使用查表温度。")+
+        (result.rows.length?result.rows[0].label?"按技能和目标显示。":"按技能显示，目标另行决定。":"搜索依赖随机模拟，没有固定概率向量。");
       temp.disabled=!hit;
       apply.disabled=!hit || current===value;
       $("#aiStatus").textContent="本席温度 "+current.toFixed(1)+" · 仅结算时抽取行动";
       const rows=$("#aiRows");
       rows.replaceChildren();
-      for(const {opt,base,prob} of result.rows.slice().sort((a,b)=>b.prob-a.prob)) {
+      for(const {opt,base,prob,label:actionLabel} of result.rows.slice().sort((a,b)=>b.prob-a.prob)) {
         const row=document.createElement("div"),bar=document.createElement("progress");
         const label=document.createElement("span"),num=document.createElement("b");
-        label.textContent=opt.dual?"双枪":opt.type==="useTemporary"?"背包 · "+Skills.getSkill(p.temporarySkill).name:opt.name;
+        label.textContent=actionLabel|| (opt.dual?"双枪":opt.type==="useTemporary"?"背包 · "+Skills.getSkill(p.temporarySkill).name:opt.name);
         bar.value=prob;bar.max=1;
         num.textContent=(base==null?"":percent(base)+" → ")+percent(prob);
         row.append(label,bar,num);rows.append(row);
@@ -491,6 +558,7 @@
   function showStart() {
     if(test && (replaySources.length || branches.length>1 || game.history.length) &&
       !confirm("离开将清除本次测试的 "+(branches.length+replaySources.length)+" 份对局。请先在「回退与分支」中导出需要的记录。确认离开？")) return false;
+    invalidateAI();
     branches.length=replaySources.length=0;
     $("#endBranches").hidden=true;
     lab?.closeLive();
@@ -521,7 +589,16 @@
     return true;
   }
 
-  function startGame(nextMode) {
+  function startGame(nextMode,settings=multiConfig) {
+    generation++;
+    roundAI=localSetup=null;
+    if(nextMode==="aiMulti"||nextMode==="ai"&&settings) {
+      multiConfig=settings;
+      MODE_CONFIG[nextMode]={
+        players:settings.seats.map((_,i)=>({name:i?"电脑 "+(i+1):"你"})),
+        aiSeats:settings.seats.map((_,i)=>i).slice(1)
+      };
+    }
     if (aiTimer) {
       clearTimeout(aiTimer);
       aiTimer = null;
@@ -545,9 +622,15 @@
     replaySnapshots = [];
     game = Engine.createGame({
       mode: nextMode,
-      ruleset: document.getElementById("ruleset").value,
+      ruleset: (nextMode==="aiMulti"||nextMode==="ai"&&settings)?settings.ruleset:document.getElementById("ruleset").value,
       players: players
     });
+    if(nextMode==="aiMulti"||nextMode==="ai"&&settings) {
+      const seed=crypto.getRandomValues(new Uint32Array(4)).join("-");
+      const controls=settings.seats.map(ai=>ai?{default:"ai",ai,preset:null}:{default:"manual",preset:null});
+      localSetup=Files.position(game,{seed,controls});
+      localSetup.randomProtocol=crypto.subtle?"match-v1":"local-v1";
+    }
     replayInitial = game.players.map(function (p) { return Object.assign({}, p); });
     chooser = 0;
     pending = new Array(players.length).fill(null);
@@ -589,7 +672,28 @@
     runAllAiSeats();
   }
 
+  async function runConfigured() {
+    const token=generation;
+    busy=true;
+    renderAll();
+    try {
+      const rows=await Local.decide(game,multiConfig.seats,localSetup.seed,false,localSetup.randomProtocol);
+      if(token!==generation) return;
+      rows.forEach((r,i)=>{if(r) pending[i]=r.action;});
+      roundAI=Local.trace(rows);
+      resolveNow();
+    } catch(e) {
+      if(token!==generation) return;
+      busy=false;
+      renderAll();
+      if(window.confirm("电脑决策失败 · "+e.message+"。重新尝试本回合？")) {
+        runConfigured();
+      } else showStart();
+    }
+  }
+
   function runAllAiSeats() {
+    if(localSetup) return runConfigured();
     const seats = [];
     game.players.forEach(function (p, i) {
       if (p.alive && isAiSeat(i) && !pending[i]) seats.push(i);
@@ -620,7 +724,9 @@
 
   function renderAll() {
     if (!game || !els.revealBar.hidden) return;
+    $("#pastRounds").disabled=!replaySnapshots.length || busy;
     els.gameScreen.classList.toggle("duel-layout", !test && game.players.length === 2);
+    $("#testControls").inert=false;
     $("#testControls").hidden=!test || game.phase!=="choosing";
     els.roundNum.textContent = "第 " + game.round + " 回合";
     els.phasePill.textContent = phaseText();
@@ -813,10 +919,14 @@
     if(test && !renderTest()) return;
     if (!p || !p.alive) return;
 
-    if(!test) els.choiceTitle.textContent = mode === "ai" || mode === "ai3"
+    if(!test) els.choiceTitle.textContent = mode === "ai" || mode === "ai3" || mode === "aiMulti"
       ? "你的回合"
       : "玩家 " + (chooser + 1) + "，请秘密选择";
-    if(!test) els.choiceTag.textContent = mode === "ai" || mode === "ai3" ? "VS 电脑" : "秘密选择";
+    if(!test) els.choiceTag.textContent = aiSeats.length ? "VS 电脑" : "秘密选择";
+    if(!test&&mode==="ai"&&localSetup){
+      const route=AI.router.resolve(game,multiConfig.seats[1]);
+      els.choiceTag.textContent=Local.names[route.policy==="table"?route.config.duel:route.policy]||"VS 电脑";
+    }
     els.choiceHint.textContent = p.flaw > 0
       ? "你处于破绽：本回合只能自爆或无行动。"
       : BoBoZanHotkeys.desktop()
@@ -979,6 +1089,7 @@
 
   /* 人类确认后：先安排 AI / 阵亡玩家，再交棒下一位人类或结算 */
   function advanceAfterHuman() {
+    if(localSetup) return runConfigured();
     const n = game.players.length;
 
     // 阵亡玩家自动无行动
@@ -1049,7 +1160,10 @@
 
     try {
       Engine.resolveRound(game, actions);
-      replaySnapshots.push(Files.snapshot(game,before));
+      const snap=Files.snapshot(game,before);
+      if(roundAI) snap.ai=roundAI;
+      roundAI=null;
+      replaySnapshots.push(snap);
     } catch (error) {
       console.error(error);
       els.selectedLine.textContent = "结算出错：" + error.message;
@@ -1292,7 +1406,10 @@
     document.querySelectorAll(".mode-card[data-mode]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         if (btn.disabled) return;
-        startGame(btn.getAttribute("data-mode"));
+        const target=btn.getAttribute("data-mode");
+        if(Local?.open&&(target==="aiMulti"||target==="ai"))
+          Local.open(config=>startGame(target,config),target==="ai");
+        else startGame(target);
       });
     });
 
@@ -1348,6 +1465,9 @@
     bindBranches(saveLocalGame);
     els.saveBtn.addEventListener("click", ()=>saveLocalGame());
     els.endSaveBtn.addEventListener("click", ()=>saveLocalGame());
+    $("#pastRounds").onclick=()=>{
+      if(game&&!busy&&replaySnapshots.length) window.BoBoZanReplay.open(archive());
+    };
     if (els.endReplayBtn) {
       els.endReplayBtn.addEventListener("click", function () {
         if (window.BoBoZanReplay) {

@@ -25,9 +25,25 @@
       const pair=globalThis.crypto.getRandomValues(new Uint32Array(2));
       return Array.from(pair,n=>n.toString(36)).join("-");
     }
+    // 管理员可在分支中改策略。只恢复指定回合的配置，不带回已提交的行动。
+    static restoreAI(pos,data,round) {
+      const index=round-data.initialRound;
+      const configs=data.roundAI?.[index];
+      if(data.setup?.randomProtocol) {
+        if(!["match-v1","local-v1"].includes(data.setup.randomProtocol)) throw Error("未知随机协议");
+        pos.randomProtocol=data.setup.randomProtocol;
+      }
+      if(configs===undefined) return pos;
+      if(!Array.isArray(configs)||configs.length!==pos.controls.length) throw Error("逐席策略数量无效");
+      pos.controls.forEach((c,i)=>{
+        if(configs[i]==null) delete c.ai;
+        else c.ai=copy(configs[i]);
+      });
+      return F.readPosition(pos);
+    }
     static takeover(input,round,options={},official=[]) {
       const {data,setup,extract}=F.replayPositions(input,official);
-      const selected=extract(round,options);
+      const selected=TestSession.restoreAI(extract(round,options),data,round);
       const session=new TestSession(selected);
       const initial=setup || extract(data.initialRound);
       if(!setup) initial.players=data.initialPlayers;
@@ -49,7 +65,7 @@
       }
       session.baseline=baseline(selected,data.snapshots[count]?.changes ?? data.currentChanges);
       session.checkpoints=session.snapshots.map(snap=>{
-        const pos=extract(snap.round,{view:selected.view});
+        const pos=TestSession.restoreAI(extract(snap.round,{view:selected.view}),data,snap.round);
         if(pos.view==="admin" || pos.players[selected.seat].alive) pos.seat=selected.seat;
         return {seed:pos.seed??session.seed,seat:pos.seat,view:pos.view,developer:pos.developer,
           usedAdmin:session.usedAdmin,baseline:baseline(pos,snap.changes),controls:pos.controls};
@@ -207,6 +223,10 @@
       if(data.setup.challenge?.goal && this.practice) data.setup.challenge.practice=true;
       data.seed=this.seed;
       data.roundSeeds=this.checkpoints.map(c=>c.seed);
+      const rounds=this.checkpoints.map(c=>c.controls);
+      if(this.state.phase==="choosing") rounds.push(this.controls);
+      if(rounds.some(cs=>cs.some(c=>c.ai))||this.setup.controls.some(c=>c.ai))
+        data.roundAI=rounds.map(cs=>cs.map(c=>copy(c.ai??null)));
       return data;
     }
   };

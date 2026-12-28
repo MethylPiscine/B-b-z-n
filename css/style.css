@@ -208,14 +208,61 @@ button { font: inherit; color: inherit; }
 
 .screen { animation: screenIn 0.42s ease both; }
 
+@media (min-width:981px) { html { scrollbar-gutter:stable; } }
 .start-screen {
+  grid-template-rows: auto auto;
+  align-content:space-between;
   min-height: calc(100vh - 120px);
   display: grid;
   place-items: center;
-  padding: 20px 0 60px;
+  padding: 20px 0 12px;
 }
-
+#modelStatus {
+  justify-self:start; margin-top:18px; width:fit-content; max-width:100%;
+  border:1px solid var(--line); background:var(--card); border-radius:14px; padding:10px 14px;
+  font-size:13px; font-weight:600; line-height:1.6; color:var(--ink-soft);
+}
+#modelStatus { cursor:pointer; }
+#modelStatus::before {
+  content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px;
+  background:var(--muted);
+}
+#modelStatus[data-state=ok]::before { background:var(--teal); }
+#modelStatus[data-state=warning]::before { background:var(--red); }
+#modelStatus:hover { box-shadow:var(--shadow-sm); }
+#modelReport {
+  width:min(840px,94vw); max-width:94vw; max-height:90dvh; margin:auto; padding:0 22px 20px;
+  border:1px solid var(--line); border-radius:20px; background:var(--card); color:var(--ink);
+  box-shadow:var(--shadow-lg); font:14px/1.6 var(--sans); overscroll-behavior:contain;
+}
+#modelReport::backdrop { background:rgba(42,32,26,.42); }
+#modelReport header,.report-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#modelReport header { position:sticky; top:0; background:var(--card); padding:18px 0 12px; z-index:1; }
+#modelReport h2 { font:700 22px var(--serif); margin:0; }
+.report-actions { border-bottom:1px solid var(--line); padding-bottom:12px; }
+.report-actions button { border:1px solid var(--line); cursor:pointer; background:none; color:var(--ink-soft); padding:6px 10px; border-radius:9px; font-size:13px; }
+.report-actions button[aria-pressed=true] { background:var(--red-dark); color:white; }
+.report-actions button:hover:not([aria-pressed=true]) { background:var(--paper-2); }
+#modelDetails { overflow-wrap:anywhere; font-size:13px; }
+#modelDetails h3 { font-size:15px; margin:14px 0 8px; }
+#modelDetails p { margin:6px 0; color:var(--ink-soft); }
+#modelDetails .issue { color:var(--red-dark); }
+.model-columns { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+#modelDetails table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
+#modelDetails :is(th,td) { padding:7px 5px; border-bottom:1px solid var(--line); }
+#modelDetails th { color:var(--ink-soft); font-weight:500; }
+#modelDetails td:first-child { font-weight:600; }
+#modelDetails .model-route { background:var(--paper); border-radius:10px; padding:9px 12px; margin:10px 0; }
+#modelDetails summary { cursor:pointer; font-weight:600; }
+#modelDetails small { display:block; color:var(--ink-soft); font-size:12px; }
+#modelDetails .available { color:#216c5d; }
+@media (max-width:720px) {
+  #modelReport { padding:0 14px 14px; }
+  .model-columns { grid-template-columns:1fr; gap:0; }
+  .report-actions button { padding:6px 7px; }
+}
 .hero {
+  margin-top:clamp(0px,calc(24vh - 148px),135px);
   width: min(980px, 100%);
   text-align: center;
 }
@@ -267,9 +314,10 @@ button { font: inherit; color: inherit; }
 
 .mode-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  margin: 42px auto 0;
+  grid-auto-rows:1fr;
+  margin: clamp(60px,11vh,116px) auto 0;
   text-align: left;
 }
 
@@ -353,7 +401,7 @@ button { font: inherit; color: inherit; }
 .mode-icon-multi { background: var(--gold-soft); color: #7a5714; }
 .mode-icon-online { background: var(--blue-soft); color: var(--blue); }
 
-.mode-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mode-body { text-align:center; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .mode-body strong { font-size: 16px; letter-spacing: 0.03em; }
 .mode-body small { color: var(--muted); font-size: 12px; line-height: 1.5; }
 
@@ -369,7 +417,6 @@ button { font: inherit; color: inherit; }
 .home-slogan:focus-visible { outline-offset: 5px; }
 
 .mode-card.mode-card-online {
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   text-decoration: none;
 }
 .mode-card-online .mode-body { color: #000; text-align: center; }
@@ -421,10 +468,6 @@ html[data-device="mobile"] .game-stage-head .phase-pill { padding: 3px 7px; font
 html[data-device="mobile"] #gameScreen .table { grid-template-columns: minmax(0, 1fr); }
 html[data-device="mobile"] #gameScreen .choice-panel { order: -1; }
 #cfrSettings :is(input,select) { min-width: 0; max-width: 100%; }
-#cfrSettings select { flex: 1 1 180px; border: 1px solid var(--line); border-radius: 8px; padding: 6px; font-size: 12px; }
-#cfrSettings .ghost-btn { padding: 7px 10px; font-size: 12px; }
-#cfrSettings p { min-height: 0; }
-#cfrSettings #cfrStatus { margin: 8px 0 3px; font-size: 13px; }
 #cfrSettings small { color: var(--ink-soft); font-size: 12px; }
 
 .mode-go {
@@ -1948,6 +1991,8 @@ html[data-device="mobile"] .start-screen {
   padding: 8px 0 28px;
 }
 
+html[data-device="mobile"] .hero {margin-top:0}
+html[data-device="mobile"] .home-slogan {min-height:44px}
 html[data-device="mobile"] .hero-title {
   font-size: clamp(52px, 20vw, 82px);
 }
@@ -1959,7 +2004,7 @@ html[data-device="mobile"] .hero-sub {
 html[data-device="mobile"] .mode-grid {
   grid-template-columns: 1fr;
   gap: 8px;
-  margin-top: 26px;
+  margin-top: 44px;
 }
 
 html[data-device="mobile"] .mode-card {
@@ -1969,9 +2014,7 @@ html[data-device="mobile"] .mode-card {
   padding: 12px;
 }
 
-html[data-device="mobile"] .mode-card-online {
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-}
+
 
 html[data-device="mobile"] .mode-icon {
   width: 38px;
@@ -2502,5 +2545,52 @@ html:is([data-theme="paper"], [data-theme="beige"]) .hero-accent { color: var(--
 @media(max-width:620px) {
   .end-card .overlay-foot > :is(.primary-btn,.ghost-btn) {
     flex-basis:calc((100% - 16px)/3); min-width:86px; padding-inline:5px;
+  }
+}
+
+#multiSetup {
+  width:min(720px,94vw); max-height:90dvh; padding:0; color:var(--ink);
+  border:1px solid var(--line); border-radius:var(--radius); background:#fffcf5; box-shadow:var(--shadow);
+}
+#multiSetup::backdrop { background:rgba(42,32,26,.42); }
+#multiForm { padding:clamp(14px,3vw,26px); }
+#multiForm :is(header,footer) { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#multiTitle { margin:0; font-size:clamp(17px,4vw,23px); }
+#multiForm p { font-size:13px; color:#736455; line-height:1.6; margin:12px 0; }
+#multiForm .multi-options { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px; }
+#multiForm label { display:grid; gap:4px; font-size:12px; color:#635746; min-width:0; }
+#multiForm :is(select,input) { min-width:0; width:100%; padding:8px; height:40px; font:inherit;
+  font-size:14px; color:var(--ink); background:white; border:1px solid var(--line); border-radius:10px; }
+#multiSeats section { display:grid; grid-template-columns:80px 1fr 1fr 84px; align-items:center;
+  gap:10px; padding:10px 0; border-block-start:1px solid var(--line); font-size:14px; }
+#multiSeats b { color:#a64134; }
+#multiForm .multi-options label[hidden] { display:none; }
+#multiForm .multi-options:has(label[hidden]) { grid-template-columns:1fr; }
+@media (min-width:601px) {
+  #multiSeats section:has(label:nth-child(3) input) { grid-template-columns:80px 1fr 84px; }
+}
+#multiForm #multiMessage { color:#ac352c; font-weight:bold; }
+#multiForm footer { position:sticky; bottom:0; padding:10px 0; background:#fffcf5; border-top:1px solid var(--line); }
+@media(max-width:600px) {
+  #multiSeats section { grid-template-columns:1fr 1fr; gap:6px; }
+  #multiSeats b { grid-column:1/-1; }
+  #multiSeats label:last-child:nth-child(4) { grid-column:2; grid-template-columns:auto 1fr; align-items:center; }
+}
+
+/* 双人局的可用键盘高度取决于联机房间栏、视口和技能面板。 */
+@media (min-height:550px) {
+  html[data-device="desktop"] .duel-layout .action-grid:has(.play-keyboard) {
+    container:skill-area / size;
+    padding-block:6px;
+  }
+  @container skill-area (height < 216px) {
+    .play-keyboard .play-key {
+      min-height:clamp(44px,calc((100cqh - 12px) / 3),68px);
+      padding-block:1px;
+      gap:1px;
+    }
+    .play-keyboard .play-key .skill-emoji {font-size:17px;line-height:1}
+    .play-keyboard .play-key kbd {font-size:10px}
+    .play-keyboard .play-key-name {font-size:11px}
   }
 }

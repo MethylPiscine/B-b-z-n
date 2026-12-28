@@ -433,3 +433,24 @@ test("旧局面导入时丢弃人格字段，保留原文件",()=>{
     assert.equal(data.players[0].personality,"default");
   }
 });
+
+test("A3 测试模式导出与接管按回合保留逐席策略，不复用当时的行动",()=>{
+  const g=E.createGame({players:[{},{isAI:true},{isAI:true}]});
+  const ppo={version:1,multi:"ppo96",duel:"same",temperature:1};
+  const joint={version:1,multi:"joint",duel:"table",temperature:2.4};
+  const pos=F.position(g,{view:"admin",seed:"a3"});
+  pos.controls[1].ai=ppo;
+  const s=new Session(pos);
+  s.delegateAll();
+  s.settle(()=>defense);
+  s.next();
+  s.controls[1].ai=joint;
+  const data=JSON.parse(F.stringify(s.match()));
+  const take=round=>Session.takeover(data,round,{view:"admin",seat:0});
+  assert.deepEqual(take(1).controls[1].ai,ppo);
+  assert.deepEqual(take(2).controls[1].ai,joint);
+  assert.equal(take(2).controls[1].preset,null);
+  assert.deepEqual(take(2).fork(1).controls[1].ai,ppo);
+  data.roundAI[1]=[];
+  assert.throws(()=>take(2),/策略数量/);
+});

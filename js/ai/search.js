@@ -7,9 +7,9 @@
  *  - 防御/攒资源是否值得。
  *
  * 搜索方式：
- *  1. 我方和对手都按启发式权重取前 K 个候选（默认 4 个）；
+ *  1. 根节点遍历我方全部合法动作，递归层按启发式权重取前 K 个（默认 6 个）；
  *  2. 对手候选按权重归一化为概率；
- *  3. 对每个 (我方, 对手) 组合克隆整局并调用真实引擎 resolveRound；
+ *  3. 对每个 (我方, 对手) 组合创建独立模拟分支并调用真实引擎 resolveRound；
  *  4. 若未结束，beginRound 后递归下一层；叶子节点用静态价值函数评估。
  *
  * 这是“搜索 + 启发式评估”，不是完整博弈树；适合当前浏览器端算力。
@@ -26,6 +26,7 @@
 
   const TOP = 6;      // 每层每方取前几个候选
   const DEPTH = 2;    // 向前看几回合
+  const RECENT_ROUNDS = 6;
   const LAMBDA = 0.2;  // 根节点混合比例：20% 最坏情况 + 80% 期望值
 
   function toAction(opt, opponents) {
@@ -69,7 +70,7 @@
     const prior = heuristic.scoreOptions(state, oppId);
     if (!prior.length) return [];
 
-    const recent = recentTypeCounts(state, oppId, 6);
+    const recent = recentTypeCounts(state, oppId, RECENT_ROUNDS);
     // 样本越少越依赖先验：1 局 0.3，2 局 0.5，3 局以上最高 0.7
     const strength = recent.total === 0
       ? 0
@@ -114,6 +115,17 @@
     return v;
   }
 
+  // 引擎原地更新玩家的标量字段，向 history 追加新记录。
+  // 旧回合只读，排名与激活记录由引擎整批替换。正式存档仍使用完整状态。
+  function simulationState(state) {
+    return {
+      ...state,
+      players: state.players.map(p => ({ ...p })),
+      history: state.history.slice(-RECENT_ROUNDS),
+      lastRound: null
+    };
+  }
+
   /* 把一组动作落到克隆局上，返回下一回合（未结束）或结束局 */
   function simulate(state, aiId, oppId, myOpt, oppOpt) {
     const me = Engine.getPlayer(state, aiId);
@@ -126,7 +138,7 @@
       return { type: "noop" };
     });
 
-    const sim = Engine.cloneState(state);
+    const sim = simulationState(state);
     try {
       Engine.resolveRound(sim, actions);
       if (sim.phase !== "gameover") Engine.beginRound(sim);

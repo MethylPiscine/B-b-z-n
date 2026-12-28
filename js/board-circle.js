@@ -44,16 +44,6 @@
   }
 
   // 导入设置只能引用已授权的本地句柄或项目发布目录内的单个 JSON。
-  function validStrategyRef(ref) {
-    if (ref === null) return true;
-    if (typeof ref === "string") {
-      return /^training\/outputs\/releases\/[a-zA-Z0-9_(),. -]{1,240}\.json$/i.test(ref);
-    }
-    return !!ref && Object.keys(ref).length === 2 && typeof ref.id === "string" &&
-      /^[0-9a-f-]{36}$/.test(ref.id) && typeof ref.name === "string" &&
-      ref.name.length <= 255 && !/[\\/]/.test(ref.name) && /\.json$/i.test(ref.name);
-  }
-
   function validTemperature(value) {
     return typeof value === "number" && Number.isInteger(value * 10) && value >= 1 && value <= 3;
   }
@@ -410,7 +400,6 @@
     renderTemporarySlot: renderTemporarySlot,
     validModifier,
     validTemperature,
-    validStrategyRef,
     DEFAULTS: DEFAULTS
   };
 })(typeof window !== "undefined" ? window : this);

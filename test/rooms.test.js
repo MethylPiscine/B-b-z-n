@@ -643,7 +643,9 @@ function otherSocket() {
   return "s9";
 }
 
-test("复盘数据：新存档包含初始玩家、每回合快照和完整历史", function () {
+test("复盘数据：新存档包含初始玩家、每回合快照和完整历史", function (ctx) {
+  // 本例要保存进入第二回合的非终局，固定对手出防，避免随机自爆使第一回合直接结束。
+  ctx.mock.method(AI,"choose",()=>({type:"defense"}));
   const saveDir = path.join(os.tmpdir(), "bobozan-replay-" + Date.now());
   const t = makeSystem({ saveDir: saveDir });
   const sys = t.sys;
@@ -853,4 +855,135 @@ test("房主重开刷新模拟种子，重连保留，重新采样首轮方案",
   sys.handle("back",{type:"move",action:{type:"zan"}});
   assert.equal(calls.mock.calls.length,3);
   for(const call of calls.mock.calls) assert.equal(call.arguments[3],room.aiSeed);
+});
+
+/* A4 使用新版大厅消息，旧客户端的回归测试仍走原路。 */
+const policy=(multi="hard",duel="same",temperature=1)=>({version:1,multi,duel,temperature});
+function newLobby(t,opts={},code="A401",sys=makeSystem(opts)) {
+  const owner="u"+code,send=msg=>sys.sys.handle(owner,msg);
+  send({type:"create",aiVersion:1,code,name:"房主"});
+  const room=sys.sys.rooms.get(code);
+  const add=()=>send({type:"add_slot",slotType:"ai",aiVersion:1});
+  const set=(i,ai)=>send({type:"set_ai",slotId:room.slots[i].id,ai});
+  const move=()=>send({type:"move",action:{type:"defense"}});
+  t.after(()=>sys.sys._clearTimers());
+  return {sys,owner,room,add,set,move,send};
+}
+test("B5.2 旧 dt2 和不同 D 座位经重连、回放接管和重开仍保留独立设置",async t=>{
+  const {room,owner,sys,send,add,set}=newLobby(t,{},"B520");
+  add();add();add();
+  const configs=[policy("d3","joint"),policy("d5","dp-lp"),policy("d8","same")];
+  set(1,policy("dt2","joint"));set(2,configs[1]);set(3,configs[2]);
+  const token=sys.lastFor(owner,"room_state").token;
+  assert.deepEqual(room.slots.slice(1).map(s=>s.ai),configs);
+  send({type:"start"});
+  for(let i=0;room.preparing&&i<800;i++)await new Promise(resolve=>setTimeout(resolve,25));
+  assert(room.started,sys.lastFor(owner,"error")?.msg);
+  const seed=room.aiSeed;
+  sys.sys.onDisconnect(owner);
+  const back=msg=>sys.sys.handle("back52",msg);
+  back({type:"reconnect",token,code:room.code});
+  assert.equal(sys.lastFor("back52","round_state").round,1);
+  assert.equal(room.aiSeed,seed);
+  back({type:"move",action:{type:"defense"}});await room.pendingAI;
+  const report=room.snapshots[0].ai.slice(1);
+  assert.deepEqual(report.map(r=>r.strategy),["d3","d5","d8"]);
+  assert.deepEqual(report.map(r=>r.config),configs);
+  back({type:"end_game"});
+  const msg=sys.lastFor("back52","gameover");
+  const data={...msg.archive,initialPlayers:msg.initialPlayers,snapshots:msg.snapshots,history:msg.history};
+  const replay=require("../js/test-session").takeover(data,1,{seat:0});
+  assert.deepEqual(replay.controls.slice(1).map(c=>c.ai),configs);
+  back({type:"restart"});
+  assert.deepEqual(room.slots.slice(1).map(s=>s.ai),configs);
+});
+test("A4 大厅权限、非法参数、人数变更、开局锁定及模型缺失",async t=>{
+  const {room,owner,sys,add,set,send}=newLobby(t,{unavailableTables:new Set(["standard"])});
+  add();add();
+  assert.deepEqual(room.slots[1].ai,policy());
+  sys.sys.handle("visitor",{type:"set_ai",slotId:room.slots[1].id,ai:policy("joint")});
+  assert.equal(sys.lastFor("visitor","error").type,"error");
+  for(const bad of [null,{...policy(),url:"x"},policy("hard","dt2"),policy("hard","table",4),policy("unknown")]) {
+    set(1,bad);
+    assert.deepEqual(room.slots[1].ai,policy());
+  }
+  set(1,policy("ppo96"));add();send({type:"start"});
+  assert.equal(room.started,false);
+  assert.match(sys.lastFor(owner,"error").msg,/PPO/);
+  set(1,policy("hard","table"));send({type:"start"});
+  assert.equal(room.started,false);
+  assert.match(sys.lastFor(owner,"error").msg,/双人表/);
+  set(1,policy("joint"));send({type:"start"});
+  assert.equal(room.started,true);
+  set(1,policy());
+  assert.deepEqual(room.slots[1].ai,policy("joint"));
+});
+test("A4 同时运行两房，后台结果与路由逐席一致，保存、双人切换及重开",async t=>{
+  const a=newLobby(t),b=newLobby(t,{},"A402",a.sys);
+  for(const x of [a,b]){
+    x.add();x.add();x.set(1,policy("joint"));x.set(2,policy("hard","joint"));
+    x.send({type:"start"});x.room.aiSetup.seed=x.room.aiSeed=x===a?16:23;x.move();
+  }
+  await Promise.all([a.room.pendingAI,b.room.pendingAI]);
+  for(const {room,send,sys,owner} of [a,b]){
+    assert.equal(room.snapshots.length,1);
+    const s=room.aiSetup,seed=room.aiSeed;
+    const state=require("../js/game-files").toState(s);
+    const rows=await AI.router.decideRound(state,s.controls.map(c=>c.ai||null),await AI.router.match(seed));
+    assert.deepEqual(room.snapshots[0].ai.map(r=>r?.key),rows.map(r=>r?.key));
+    send({type:"move",action:{type:"selfdestruct"}});
+    await room.pendingAI;
+    assert.ok(room.spectatorPause,JSON.stringify([seed,room.state.players.map(p=>p.alive),room.snapshots[1]?.ai?.map(r=>r?.key)]));
+    if(room.state.phase==="choosing") {
+      send({type:"next_round"});await room.pendingAI;
+      assert.equal(room.snapshots.at(-1).ai[2].strategy,"joint");
+      assert.equal(room.snapshots.at(-1).ai[2].phase,"duel");
+    }
+    send({type:"end_game"});
+    const m=sys.lastFor(owner,"gameover");
+    const data={...m.archive,initialPlayers:m.initialPlayers,snapshots:m.snapshots,history:m.history};
+    assert.equal(require("../js/test-session").takeover(data,1,{seat:0}).controls[2].ai.duel,"joint");
+    send({type:"restart"});send({type:"start"});
+    assert.notEqual(room.aiSeed,seed);
+    assert.deepEqual(room.slots[1].ai,policy("joint"));
+  }
+});
+test("A4 结束、关房和重开丢弃旧结果，重复提交不能改动作",async t=>{
+  for(const op of ["end_game","restart","close_room"]){
+    let done;
+    const {room,send,move,add}=newLobby(t,{decideAI:async(g,seats)=>{
+      assert.equal(g.moves,undefined);
+      return new Promise(resolve=>done=resolve);
+    }});
+    add();send({type:"start"});move();
+    const pending=room.pendingAI;
+    send({type:"move",action:{type:"selfdestruct"}});
+    assert.equal(room.moves.get(0).type,"defense");
+    send({type:op});done([]);await pending;
+    assert.equal(room.snapshots.length,0);
+  }
+});
+test("A4 工作线程错误有明确回退记录，断线席沿用兼容配置",async t=>{
+  const {room,send,add,move,sys}=newLobby(t,{decideAI:async()=>{throw Error("测试异常")}});
+  add();send({type:"add_slot",slotType:"player"});
+  sys.sys.handle("guest",{type:"join",code:room.code,name:"玩家"});
+  send({type:"start"});sys.sys.onDisconnect("guest");move();
+  await room.pendingAI;
+  assert.equal(room.snapshots[0].ai[2].config.duel,"table");
+  assert.match(room.snapshots[0].ai[1].reason,/启发式/);
+});
+
+test("A4 两个房间同秒保存，局面及策略互不覆盖",t=>{
+  const saveDir=fs.mkdtempSync(path.join(os.tmpdir(),"bobozan-a4-"));
+  const a=newLobby(t,{saveDir}),b=newLobby(t,{},"A402",a.sys);
+  for(const x of [a,b]) {
+    x.add();
+    x.set(1,policy(x===a?"joint":"hard"));
+    x.send({type:"start"});x.send({type:"save_game"});
+  }
+  const files=a.sys.sent("save_ok").map(m=>m.file);
+  assert.equal(new Set(files).size,2);
+  const saves=files.map(f=>JSON.parse(fs.readFileSync(f,"utf8")));
+  assert.deepEqual(saves.map(s=>s.room),["A401","A402"]);
+  assert.deepEqual(saves.map(s=>s.setup.controls[1].ai.multi),["joint","hard"]);
 });
